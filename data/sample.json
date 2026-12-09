@@ -1,0 +1,377 @@
+{
+  "genres": [
+    {
+      "id": 1,
+      "name": "General Knowledge",
+      "color": "#b7dacf"
+    },
+    {
+      "id": 2,
+      "name": "Campus Life",
+      "color": "#b7ceeb"
+    },
+    {
+      "id": 3,
+      "name": "Math",
+      "color": "#eac797"
+    },
+    {
+      "id": 4,
+      "name": "Science",
+      "color": "#b9ddac"
+    },
+    {
+      "id": 5,
+      "name": "History",
+      "color": "#e2b6c9"
+    },
+    {
+      "id": 6,
+      "name": "English",
+      "color": "#cbbce8"
+    },
+    {
+      "id": 7,
+      "name": "Trivia",
+      "color": "#f1d89c"
+    }
+  ],
+  "questions": [
+    {
+      "id": 1,
+      "genre": 1,
+      "type": "choice",
+      "prompt": "What direction does W stand for on a compass?",
+      "choices": [
+        "North",
+        "West",
+        "East",
+        "South"
+      ],
+      "answer": {
+        "index": 1
+      },
+      "explanation": "W stands for west, opposite east."
+    },
+    {
+      "id": 2,
+      "genre": 1,
+      "type": "choice",
+      "prompt": "How many minutes are in an hour and a half?",
+      "choices": [
+        "60",
+        "75",
+        "90",
+        "120"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "An hour is 60 minutes. Half an hour adds another 30."
+    },
+    {
+      "id": 3,
+      "genre": 1,
+      "type": "choice",
+      "prompt": "How many days does February have in a leap year?",
+      "choices": [
+        "28",
+        "29",
+        "30",
+        "31"
+      ],
+      "answer": {
+        "index": 1
+      },
+      "explanation": "A leap year includes February 29."
+    },
+    {
+      "id": 4,
+      "genre": 2,
+      "type": "choice",
+      "prompt": "Where would you look for a course outline and grading criteria?",
+      "choices": [
+        "Syllabus",
+        "Table of contents",
+        "Résumé",
+        "Meeting minutes"
+      ],
+      "answer": {
+        "index": 0
+      },
+      "explanation": "A syllabus describes the course schedule, requirements and grading."
+    },
+    {
+      "id": 5,
+      "genre": 2,
+      "type": "choice",
+      "prompt": "What are office hours for?",
+      "choices": [
+        "Checking out books",
+        "Meeting with an instructor",
+        "Eating lunch",
+        "Taking final exams"
+      ],
+      "answer": {
+        "index": 1
+      },
+      "explanation": "Instructors set aside office hours for students to ask questions and discuss coursework."
+    },
+    {
+      "id": 6,
+      "genre": 2,
+      "type": "choice",
+      "prompt": "What should you include when quoting someone in a paper?",
+      "choices": [
+        "Only your student ID",
+        "A classroom number",
+        "A source citation",
+        "The number of copies"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "A citation identifies the author and the source of the quotation."
+    },
+    {
+      "id": 7,
+      "genre": 3,
+      "type": "choice",
+      "prompt": "What is the sum of the interior angles of a hexagon?",
+      "choices": [
+        "360°",
+        "540°",
+        "720°",
+        "900°"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "A hexagon can be divided into four triangles. Four times 180° is 720°."
+    },
+    {
+      "id": 8,
+      "genre": 3,
+      "type": "choice",
+      "prompt": "What is the chance of rolling an even number on a fair six-sided die?",
+      "choices": [
+        "1/6",
+        "1/3",
+        "1/2",
+        "2/3"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "Three of the six faces are even: 2, 4 and 6."
+    },
+    {
+      "id": 9,
+      "genre": 3,
+      "type": "choice",
+      "prompt": "Which of these numbers is prime?",
+      "choices": [
+        "9",
+        "15",
+        "21",
+        "23"
+      ],
+      "answer": {
+        "index": 3
+      },
+      "explanation": "The only positive divisors of 23 are 1 and 23."
+    },
+    {
+      "id": 10,
+      "genre": 4,
+      "type": "choice",
+      "prompt": "Which element has the symbol Fe?",
+      "choices": [
+        "Gold",
+        "Iron",
+        "Copper",
+        "Silver"
+      ],
+      "answer": {
+        "index": 1
+      },
+      "explanation": "Fe comes from ferrum, the Latin word for iron."
+    },
+    {
+      "id": 11,
+      "genre": 4,
+      "type": "choice",
+      "prompt": "Which planet is closest to the Sun?",
+      "choices": [
+        "Venus",
+        "Earth",
+        "Mercury",
+        "Mars"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "Mercury orbits the Sun inside the orbit of Venus."
+    },
+    {
+      "id": 12,
+      "genre": 4,
+      "type": "choice",
+      "prompt": "Where can sound waves not travel?",
+      "choices": [
+        "Through water",
+        "Through air",
+        "Through iron",
+        "Through a vacuum"
+      ],
+      "answer": {
+        "index": 3
+      },
+      "explanation": "Sound needs a material to carry its vibrations."
+    },
+    {
+      "id": 13,
+      "genre": 5,
+      "type": "choice",
+      "prompt": "Who wrote The Tale of Genji?",
+      "choices": [
+        "Sei Shōnagon",
+        "Murasaki Shikibu",
+        "Matsuo Bashō",
+        "Ki no Tsurayuki"
+      ],
+      "answer": {
+        "index": 1
+      },
+      "explanation": "Murasaki Shikibu wrote the tale during Japan’s Heian period."
+    },
+    {
+      "id": 14,
+      "genre": 5,
+      "type": "choice",
+      "prompt": "Where were the ancient Olympic Games held?",
+      "choices": [
+        "Egypt",
+        "Greece",
+        "India",
+        "China"
+      ],
+      "answer": {
+        "index": 1
+      },
+      "explanation": "The games took place at Olympia in ancient Greece."
+    },
+    {
+      "id": 15,
+      "genre": 5,
+      "type": "choice",
+      "prompt": "Who founded the Tokugawa shogunate?",
+      "choices": [
+        "Oda Nobunaga",
+        "Toyotomi Hideyoshi",
+        "Tokugawa Ieyasu",
+        "Tokugawa Yoshimune"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "Tokugawa Ieyasu became shogun in 1603."
+    },
+    {
+      "id": 16,
+      "genre": 6,
+      "type": "choice",
+      "prompt": "Where would you go to borrow a book?",
+      "choices": [
+        "Laboratory",
+        "Library",
+        "Lecture hall",
+        "Lounge"
+      ],
+      "answer": {
+        "index": 1
+      },
+      "explanation": "A library lends books to readers."
+    },
+    {
+      "id": 17,
+      "genre": 6,
+      "type": "choice",
+      "prompt": "Which word means to take something and return it later?",
+      "choices": [
+        "Lend",
+        "Buy",
+        "Borrow",
+        "Keep"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "The borrower receives the item. The lender gives it temporarily."
+    },
+    {
+      "id": 18,
+      "genre": 6,
+      "type": "choice",
+      "prompt": "What is the plural of “child”?",
+      "choices": [
+        "Childs",
+        "Childes",
+        "Childrens",
+        "Children"
+      ],
+      "answer": {
+        "index": 3
+      },
+      "explanation": "Children is an irregular plural."
+    },
+    {
+      "id": 19,
+      "genre": 7,
+      "type": "choice",
+      "prompt": "How many cards are in a standard deck without jokers?",
+      "choices": [
+        "48",
+        "50",
+        "52",
+        "54"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "There are 13 cards in each of the four suits."
+    },
+    {
+      "id": 20,
+      "genre": 7,
+      "type": "choice",
+      "prompt": "How many keys does a standard full-size piano have?",
+      "choices": [
+        "66",
+        "76",
+        "88",
+        "98"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "A full-size piano has 52 white keys and 36 black keys."
+    },
+    {
+      "id": 21,
+      "genre": 7,
+      "type": "choice",
+      "prompt": "How many squares are on a chessboard?",
+      "choices": [
+        "36",
+        "49",
+        "64",
+        "81"
+      ],
+      "answer": {
+        "index": 2
+      },
+      "explanation": "A chessboard has eight rows and eight columns."
+    }
+  ]
+}

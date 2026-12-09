@@ -1,0 +1,302 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import initSqlJs from 'sql.js';
+const base = './';
+async function setup(page, count = 4) {
+  await page.goto(base);
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByRole('button', { name: String(count), exact: true }).click();
+}
+async function board(page, count) {
+  await setup(page, count);
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await expect(page.locator('.player-panel')).toHaveCount(count);
+}
+test('人数と座席の交換、名前の検証、タイトルのヘルプ', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: 'How to play' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await setup(page, 5);
+  await page.locator('[data-id="3"]').selectOption('4');
+  await expect(page.locator('[data-name="4"]')).toHaveValue('Player 3');
+  await page.locator('[data-seat="1"]').selectOption('bottom-2');
+  await expect(page.locator('[data-seat="5"]')).toHaveValue('top-0');
+  await page.locator('[data-name="1"]').fill('  ');
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await expect(page.getByRole('alert')).toContainText('name');
+  await page.locator('[data-name="1"]').fill('<b>あお</b>');
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await expect(page.locator('[data-player="1"] .player-name')).toHaveText('<b>あお</b>');
+  await expect(page.locator('[data-player="1"]')).toHaveClass(/near/);
+});
+test('上下のパネルからマウスでスワイプし、中断・キャンセル・二重回答・ゲーム復帰を確認', async ({
+  page
+}) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await board(page, 4);
+  for (const id of [1, 4]) {
+    const panel = page.locator('[data-player="' + id + '"]');
+    await panel.locator('.plus').click();
+    const knob = panel.locator('.q-knob');
+    const box = await knob.boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2,
+      dir = id === 1 ? -1 : 1;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dir * 12, y);
+    await page.mouse.up();
+    await expect(page.locator('.game-board')).toBeVisible();
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dir * 22, y);
+    await knob.dispatchEvent('pointercancel', { pointerId: 1 });
+    await page.mouse.up();
+    await expect(page.locator('.game-board')).toBeVisible();
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dir * 85, y, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.locator('.quiz-person')).toContainText('PLAYER ' + id);
+    await page.getByRole('button', { name: 'Show question' }).click();
+    await page
+      .locator('[data-answer]')
+      .first()
+      .evaluate((btn) => {
+        btn.click();
+        btn.click();
+      });
+    await expect(page.locator('.explanation')).toContainText('Correct answer');
+    const earned = await page.locator('.earned').allTextContents();
+    await page.getByRole('button', { name: 'Back to board' }).click();
+    await expect(panel.locator('.gauge')).toHaveAttribute(
+      'aria-valuenow',
+      String(2 + (parseInt(earned[0]) || 0))
+    );
+  }
+  expect(errors).toEqual([]);
+});
+test('DBの読み込み失敗後にRetryし、キーボードでクイズへ進める', async ({ page }) => {
+  await board(page, 3);
+  await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ status: 503, body: '' }));
+  const q = page.locator('.q-knob').last();
+  await q.focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('.quiz-card')).toContainText('Could not load');
+  await page.unroute('**/data/quiz.sqlite');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('button', { name: 'Show question' })).toBeEnabled();
+});
+test('空のデータベースからボードに安全に戻る', async ({ page }) => {
+  const SQL = await initSqlJs(),
+    db = new SQL.Database();
+  db.run(await readFile(new URL('../../data/schema.sql', import.meta.url), 'utf8'));
+  await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ body: Buffer.from(db.export()) }));
+  await board(page, 3);
+  await page.locator('.q-knob').last().press('Enter');
+  await expect(page.locator('.quiz-card')).toContainText('No questions available');
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await expect(page.locator('.game-board')).toBeVisible();
+  db.close();
+});
+test('ゴール順位を表示して名前を破棄し、リロード後はタイトルになる', async ({ page }) => {
+  await setup(page, 3);
+  await page.locator('[data-name="2"]').fill('テスト用の名前');
+  await page.getByRole('button', { name: 'Start game' }).click();
+  for (const id of [2, 1, 3]) {
+    const panel = page.locator('[data-player="' + id + '"]');
+    await expect(panel.locator('.goal-button')).toBeHidden();
+    await panel.locator('.plus').evaluate((btn) => {
+      for (let i = 0; i < 65; i++) btn.click();
+    });
+    await expect(panel.locator('.plus')).toBeDisabled();
+    await panel.locator('.goal-button').click();
+    if (id !== 3) {
+      await expect(panel.locator('.minus')).toBeDisabled();
+      await expect(panel.locator('.q-knob')).toBeDisabled();
+    }
+  }
+  await expect(page.locator('.rank-list li').first()).toContainText('テスト用の名前');
+  await page.getByRole('button', { name: 'Home' }).click();
+  await expect(page.locator('body')).not.toContainText('テスト用の名前');
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  await board(page, 4);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
+});
+test('3〜6人の横画面と向き変更で横溢れ・パネルの重なりを防ぐ', async ({ page }) => {
+  for (const n of [3, 4, 5, 6]) {
+    await board(page, n);
+    for (const [width, height] of [
+      [1180, 820],
+      [820, 1180],
+      [1366, 1024],
+      [1024, 1366],
+      [1024, 768],
+      [844, 390],
+      [390, 844]
+    ]) {
+      await page.setViewportSize({ width, height });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (width > height)
+        expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(
+          true
+        );
+      const boxes = await page.locator('.player-panel').evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const { x, y, right, bottom } = n.getBoundingClientRect();
+          return { x, y, right, bottom };
+        })
+      );
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < i; j++) {
+          const a = boxes[i],
+            b = boxes[j];
+          expect(
+            a.right <= b.x + 1 || b.right <= a.x + 1 || a.bottom <= b.y + 1 || b.bottom <= a.y + 1
+          ).toBe(true);
+        }
+    }
+  }
+});
+test('Web Cryptoの失敗時は再設定が可能', async ({ page }) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(crypto.subtle, 'generateKey', {
+      value: () => Promise.reject(new Error('unsupported'))
+    })
+  );
+  await setup(page, 4);
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await expect(page.getByRole('alert')).toContainText('secure connection');
+  await expect(page.locator('[data-name="1"]')).toBeEditable();
+});
+
+test('WASMファイルの読込エラーからRetryで復帰する', async ({ page }) => {
+  await board(page, 3);
+  await page.route('**/sql-wasm.wasm', (route) => route.fulfill({ status: 503, body: '' }));
+  await page.locator('.q-knob').last().press('Enter');
+  await expect(page.locator('.quiz-card')).toContainText('Could not load');
+  await page.unroute('**/sql-wasm.wasm');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByRole('button', { name: 'Show question' })).toBeEnabled();
+});
+
+test.describe('タブレットのタッチ操作', () => {
+  test.use({ hasTouch: true, viewport: { width: 1180, height: 820 } });
+  test('6人の卓で奥側からタッチスワイプし、名前を含むリクエストを送らない', async ({
+    page,
+    context,
+    browserName
+  }) => {
+    test.skip(browserName !== 'chromium', 'This touch injection uses Chrome DevTools Protocol.');
+    const requests = [];
+    page.on('request', (request) => requests.push([decodeURI(request.url()), request.postData()]));
+    await setup(page, 6);
+    const name = 'CQ-privacy-test';
+    await page.locator('[data-name="1"]').fill(name);
+    await page.getByRole('button', { name: 'Start game' }).tap();
+    const slot = page.locator('[data-player="1"]');
+    await slot.locator('.plus').tap();
+    await expect(slot.locator('.gauge')).toHaveAttribute('aria-valuenow', '2');
+    const box = await slot.locator('.q-knob').boundingBox();
+    const x = box.x + box.width / 2,
+      y = box.y + box.height / 2;
+    const input = await context.newCDPSession(page);
+    await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 80, y }] });
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.getByRole('button', { name: 'Show question' })).toBeEnabled();
+    await expect(page.locator('.quiz-person')).toContainText(name);
+    expect(JSON.stringify(requests)).not.toContain(name);
+    expect(requests.every(([url]) => url.startsWith('http://127.0.0.1:4173/'))).toBe(true);
+  });
+});
+async function useQuestion(page, seconds, reward) {
+  const SQL = await initSqlJs();
+  const db = new SQL.Database();
+  db.run(await readFile(new URL('../../data/schema.sql', import.meta.url), 'utf8'));
+  db.run("INSERT INTO genres VALUES (1, 'Campus Life', '#448866', 1)");
+  db.run(
+    `INSERT INTO questions(id,genre_id,prompt,answer_json,time_limit_seconds,correct_points)
+    VALUES (1,1,'Pick the library.','{"index":0}',?,?)`,
+    [seconds, reward]
+  );
+  db.run("INSERT INTO choices VALUES(1,1,'Library',0,1),(2,1,'Lab',1,0)");
+  const bytes = Buffer.from(db.export());
+  db.close();
+  await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ body: bytes }));
+}
+test('SQL reward updates the score once and animates the returning ring', async ({ page }) => {
+  await useQuestion(page, 45, 7);
+  await board(page, 4);
+  const panel = page.locator('[data-player="4"]');
+  await panel.locator('.q-knob').press('Enter');
+  await page.getByRole('button', { name: 'Show question' }).click();
+  await expect(page.locator('.quiz-stats')).toContainText('+7 pts');
+  await expect(page.locator('.countdown')).toContainText(/4[45]/);
+  await page.getByRole('button', { name: 'A Library' }).evaluate((b) => {
+    b.click();
+    b.click();
+  });
+  await expect(page.locator('.earned')).toHaveText('+7 pts');
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '7');
+  const arc = panel.locator('.gauge-fill circle');
+  await expect
+    .poll(() => arc.evaluate((el) => el.getAnimations().some((a) => a.playState === 'running')))
+    .toBe(true);
+  await panel.locator('.plus').click();
+  await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '9');
+  await expect
+    .poll(() => arc.evaluate((el) => Number.parseFloat(getComputedStyle(el).strokeDashoffset)))
+    .toBeCloseTo(100 * (1 - 9 / 124), 2);
+});
+test('The full-viewport quiz expires and returns without points', async ({ page }) => {
+  // Also cover browsers and embedded views that decline native fullscreen.
+  await page.addInitScript(() =>
+    Object.defineProperty(Element.prototype, 'requestFullscreen', {
+      value: () => Promise.reject(new Error('unavailable'))
+    })
+  );
+  await useQuestion(page, 1, 9);
+  await board(page, 6);
+  await page.locator('[data-player="1"] .q-knob').press('Enter');
+  await page.getByRole('button', { name: 'Show question' }).click();
+  expect(
+    await page.locator('.quiz-card').evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return Math.abs(box.height - innerHeight) < 1 && Math.abs(box.width - innerWidth) < 1;
+    })
+  ).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Time’s up' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await expect(page.locator('[data-player="1"] .gauge')).toHaveAttribute('aria-valuenow', '0');
+});
+test('iPad Air touch targets fit in both orientations', async ({ page }) => {
+  await board(page, 6);
+  for (const [width, height] of [
+    [1180, 820],
+    [820, 1180],
+    [1366, 1024],
+    [1024, 1366]
+  ]) {
+    await page.setViewportSize({ width, height });
+    const buttons = await page.locator('.point-controls button,.q-knob').evaluateAll((nodes) =>
+      nodes.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { width: r.width, height: r.height, x: r.x, y: r.y };
+      })
+    );
+    for (const b of buttons) {
+      expect(b.width).toBeGreaterThanOrEqual(43.9);
+      expect(b.height).toBeGreaterThanOrEqual(43.9);
+      expect(b.x).toBeGreaterThanOrEqual(0);
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width).toBeLessThanOrEqual(width + 1);
+      expect(b.y + b.height).toBeLessThanOrEqual(height + 1);
+    }
+  }
+});

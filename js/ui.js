@@ -1,0 +1,159 @@
+import { RULES, COLORS } from './config.js';
+import { seatsFor } from './player.js';
+import { icon } from './icons.js';
+import { formats } from './quiz.js';
+
+export function escapeText(value) {
+  return String(value).replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
+  );
+}
+const e = escapeText;
+const act = (id, label, cls = 'primary') => `<button class="${cls}" data-act="${id}">${label}</button>`;
+export const nextButton = (id, label) => act(id, label + icon('arrow'));
+export function header() {
+  return `<header class="topbar"><div class="bar-inner"><div class="brand"><img alt="" src="./assets/die.svg">Credit Quest</div>
+    ${act('help', icon('book') + 'How to play', 'help-button')}</div></header>`;
+}
+export function title() {
+  return (
+    header() +
+    `<main class="home wrap"><section class="hero">
+    <div class="hero-copy"><span class="hero-category">${icon('cap')}Campus board game</span>
+      <h1>Credit <span>Quest<span class="title-dot">.</span></span></h1>
+      <div class="hero-spec"><span>${icon('users')}3–6 players</span><i></i><span>${icon('flag')}${RULES.maxPoints} pts to finish</span></div>
+      ${nextButton('setup', 'New game')}
+    </div><div class="hero-art"><img src="./assets/art/campus.webp" alt="Campus game board with pawns and dice" fetchpriority="high"></div>
+  </section></main>`
+  );
+}
+export function help() {
+  return `<div class="dialog-heading"><h2 id="help-title">How to play</h2><button class="icon-button" data-act="close-help" aria-label="Close">${icon('close')}</button></div>
+    <ol class="help-list"><li>Roll the die and move your pawn on the board.</li>
+    <li>Use +${RULES.pointStep} or −${RULES.pointStep} to adjust your points.</li>
+    <li>Swipe Q to play a quiz, or focus Q and press Enter.</li>
+    <li>At ${RULES.maxPoints} points, tap Finish to claim your place.</li></ol>`;
+}
+function seatStyle(s) {
+  return `grid-row:${s.row + 1};grid-column:${1 + (s.index * 6) / s.length} / span ${6 / s.length};order:${s.row * 3 + s.index}`;
+}
+export function preview(players) {
+  const seats = seatsFor(players.length);
+  return `<div class="preview-board">${players
+    .map((p) => {
+      const s = seats.find((item) => item.id === p.seat);
+      return `<div class="preview-seat color-${p.color} ${s.row === 0 ? 'reverse' : ''}" style="${seatStyle(s)}"><span>P${p.id}</span><b>${e(p.name) || '—'}</b></div>`;
+    })
+    .join('')}</div>`;
+}
+export function setup(players) {
+  const seats = seatsFor(players.length);
+  return (
+    header() +
+    `<main class="wrap subpage">
+  ${act('home', icon('back') + 'Home', 'back-link')}<h1>Game setup</h1>
+  <div class="setup-layout"><section class="surface settings"><h2>Players</h2><div class="count-options">
+  ${[3, 4, 5, 6].map((n) => `<button data-count="${n}" aria-pressed="${n === players.length}">${n}</button>`).join('')}</div>
+  <h2>Player details</h2><div class="player-settings">${players
+    .map(
+      (p) => `<fieldset class="player-form color-${p.color}"><legend><i></i>PLAYER ${p.id}</legend>
+    <label>Name<input type="text" data-name="${p.id}" value="${e(p.name)}" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Player name"></label>
+    <label>No.<select data-id="${p.id}">${players.map((_, i) => `<option value="${i + 1}" ${i + 1 === p.id ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></label>
+    <label>Color<select data-color="${p.id}">${COLORS.map(([id, name]) => `<option value="${id}" ${id === p.color ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+    <label>Seat<select data-seat="${p.id}">${seats.map((s) => `<option value="${s.id}" ${s.id === p.seat ? 'selected' : ''}>${s.label}</option>`).join('')}</select></label>
+    </fieldset>`
+    )
+    .join('')}</div></section>
+  <aside class="surface setup-side"><h2>${icon('tablet')} Seating</h2><div class="side-label">Far side</div><div id="preview">${preview(players)}</div><div class="side-label">Near side</div>
+    ${nextButton('start', 'Start game')}</aside></div></main>`
+  );
+}
+export function board(state, names) {
+  const seats = seatsFor(state.players.length);
+  return `<main class="game-board" aria-label="Game board">${state.players
+    .map((p, i) => {
+      const seat = seats.find((s) => s.id === p.seat);
+      return `<section class="seat-slot ${seat.row ? 'near' : 'far'}" style="${seatStyle(seat)}" data-player="${p.id}"><div class="player-panel color-${p.color} ${seat.row ? '' : 'reverse'}">
+      <header class="panel-band"><span class="player-number">PLAYER <b>${p.id}</b><i class="${p.id < 3 ? 'alt' : ''}"></i></span><span class="player-name" title="${e(names[i])}">${e(names[i])}</span></header>
+      <div class="panel-body"><div class="gauge" role="progressbar" aria-label="Points for player ${p.id}" aria-valuemin="0" aria-valuemax="${RULES.maxPoints}">
+      <svg class="gauge-fill" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44.3" pathLength="100" /></svg><div class="gauge-value"><strong></strong><span>pts</span></div></div>
+      <div class="panel-controls"><div class="point-controls"><button class="plus" data-point="1" aria-label="Add ${RULES.pointStep} points to player ${p.id}">+${RULES.pointStep}</button><span>Points</span>
+      <button class="minus" data-point="-1" aria-label="Subtract ${RULES.pointStep} points from player ${p.id}">−${RULES.pointStep}</button></div>
+      <div class="swipe-track"><button class="q-knob" title="Swipe or press Enter" aria-label="Start quiz for player ${p.id}">Q<span class="knob-arrows"></span></button></div>
+      </div></div><button class="goal-button" data-act="goal" hidden>Finish ${icon('flag')}</button>
+    </div></section>`;
+    })
+    .join('')}</main>`;
+}
+export function updatePanel(slot, player, order, gain = 0) {
+  const gauge = slot.querySelector('.gauge');
+  const arc = gauge.querySelector('circle');
+  const offset = (points) => 100 * (1 - points / RULES.maxPoints);
+  if (!gauge.hasAttribute('aria-valuenow')) {
+    arc.style.transition = 'none';
+    arc.style.strokeDashoffset = offset(player.points - gain);
+    arc.getBoundingClientRect();
+    arc.style.transition = '';
+  }
+  gauge.setAttribute('aria-valuenow', player.points);
+  arc.style.strokeDashoffset = offset(player.points);
+  slot.querySelector('.gauge-value strong').textContent = player.points;
+  slot.querySelector('.plus').disabled = player.finished || player.points >= RULES.maxPoints;
+  slot.querySelector('.minus').disabled = player.finished || player.points <= 0;
+  slot.querySelector('.q-knob').disabled = player.finished;
+  const goal = slot.querySelector('.goal-button');
+  goal.hidden = player.points < RULES.maxPoints;
+  goal.disabled = player.finished;
+  if (player.finished) goal.textContent = 'Finished #' + (order.indexOf(player.id) + 1);
+}
+export function quizShell(state, name, inner) {
+  const p = state.players.find((p) => p.id === state.quiz.playerId);
+  const playerName = name === 'Player ' + p.id ? '' : '<span>' + e(name) + '</span>';
+  return `<main class="quiz-stage"><section class="quiz-card color-${p.color} ${p.seat.startsWith('top') ? 'reverse' : ''}">
+    <div class="quiz-top"><div class="quiz-person"><i></i>PLAYER ${p.id}${playerName}</div>
+    ${state.screen === 'question' ? questionStats(state.quiz.question) : ''}</div><div class="quiz-content">${inner}</div></section></main>`;
+}
+function questionStats(question) {
+  const timer = question.timeLimitSeconds
+    ? `<span class="countdown" role="timer" aria-label="Time remaining"><b>${question.timeLimitSeconds}</b> s</span>`
+    : '';
+  return `<div class="quiz-stats">${timer}<span>+${question.correctPoints} pts</span></div>`;
+}
+export const answerViews = {
+  choice: {
+    render(question) {
+      return (
+        '<div class="answers">' +
+        formats.choice
+          .options(question)
+          .map(
+            (choice, i) =>
+              `<button data-answer="${choice.value}"><span>${String.fromCharCode(65 + i)}</span>${e(choice.label)}</button>`
+          )
+          .join('') +
+        '</div>'
+      );
+    },
+    read: (button) => Number(button.dataset.answer)
+  }
+};
+export function quizQuestion(quiz) {
+  return (
+    `<span class="genre-chip">${e(quiz.genre.name)}</span><h1 class="question-title">${e(quiz.question.prompt)}</h1>` +
+    answerViews[quiz.question.type].render(quiz.question)
+  );
+}
+export function feedback(quiz) {
+  return `<div class="judgment ${quiz.correct ? 'correct' : 'incorrect'}">${icon(quiz.correct ? 'check' : 'close')}</div><h1>${quiz.timedOut ? 'Time’s up' : quiz.correct ? 'Correct!' : 'Incorrect'}</h1>
+  ${quiz.correct ? `<p class="earned">+${quiz.awarded} pts</p>` : ''}<div class="explanation"><small>Correct answer</small><h2>${e(formats[quiz.question.type].correctText(quiz.question))}</h2>
+  ${quiz.question.explanation ? '<p>' + e(quiz.question.explanation) + '</p>' : ''}</div>${nextButton('return', 'Back to board')}`;
+}
+export function results(players) {
+  return (
+    header() +
+    `<main class="results surface"><div class="judgment correct">${icon('trophy')}</div><h1>Final standings</h1>
+  <ol class="rank-list">${players.map((p, i) => `<li class="color-${p.color}"><b>#${i + 1}</b><i></i><span>${e(p.name)}</span><strong>${p.points} pts</strong></li>`).join('')}</ol>
+  ${nextButton('home', 'Home')}</main>`
+  );
+}
