@@ -270,6 +270,7 @@ test('SQL reward updates the score once and animates the returning ring', async 
     b.click();
   });
   await expect(page.locator('.earned')).toHaveText('+7 pts');
+  await expect(page.locator('.quiz-score strong')).toHaveText('0 → 7 pts');
   await page.getByRole('button', { name: 'Back to board' }).click();
   await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '7');
   const arc = panel.locator('.gauge-fill circle');
@@ -281,6 +282,7 @@ test('SQL reward updates the score once and animates the returning ring', async 
   await expect
     .poll(() => arc.evaluate((el) => Number.parseFloat(getComputedStyle(el).strokeDashoffset)))
     .toBeCloseTo(100 * (1 - 9 / 124), 2);
+  await expect(panel.locator('.gauge-value strong')).toHaveText('9');
 });
 test('The full-viewport quiz expires and returns without points', async ({ page }) => {
   // Also cover browsers and embedded views that decline native fullscreen.
@@ -493,14 +495,24 @@ test('The selected card flips in place, then the back expands to the viewport', 
 test('Results return after ten seconds and the reward is applied once', async ({ page }) => {
   await useQuestion(page, 0, 7);
   await board(page, 4);
-  await page.locator('[data-player="4"] .q-knob').press('Enter');
+  const panel = page.locator('[data-player="4"]');
+  await panel.locator('.plus').evaluate((button) => {
+    for (let i = 0; i < 60; i++) button.click();
+  });
+  await panel.locator('.q-knob').press('Enter');
   await page.getByRole('button', { name: 'Show question' }).click();
   await page.clock.install();
   await page.getByRole('button', { name: 'A Library' }).click();
   await expect(page.locator('.return-count')).toHaveText('10s');
+  await expect(page.locator('.quiz-score strong')).toHaveText('120 → 124 pts');
   await page.clock.fastForward(9000);
   await expect(page.locator('.return-count')).toHaveText('1s');
   await page.clock.fastForward(1000);
-  await expect(page.locator('[data-player="4"] .gauge')).toHaveAttribute('aria-valuenow', '7');
-  await expect(page.locator('[data-player="4"] .score-gain')).toHaveText('+7');
+  await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '124');
+  await expect(panel.locator('.score-gain')).toHaveText('+4');
+  const total = panel.locator('.gauge-value strong');
+  await expect(total).toHaveText(/12[1-3]/);
+  await expect(total).toHaveText('124');
+  await expect(panel.locator('.goal-button')).toBeEnabled();
+  await expect(page.locator('[data-player="3"] .gauge-value strong')).toHaveText('0');
 });

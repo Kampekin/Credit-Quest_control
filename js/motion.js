@@ -1,6 +1,38 @@
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function showPointGain(gauge, amount) {
+const countFrames = new WeakMap();
+
+export function stopScoreCount(gauge) {
+  if (countFrames.has(gauge)) {
+    cancelAnimationFrame(countFrames.get(gauge));
+    countFrames.delete(gauge);
+  }
+  if (gauge.classList.contains('quiz-gain')) {
+    for (const node of gauge.querySelectorAll('.score-gain,.score-ripple')) {
+      for (const animation of node.getAnimations()) animation.cancel();
+    }
+  }
+  gauge.classList.remove('quiz-gain');
+}
+
+// Start from the pre-quiz score once the board is on screen.
+export function countQuizGain(gauge, label, before, after) {
+  if (reduceMotion()) return;
+  gauge.classList.add('quiz-gain');
+  label.textContent = before;
+  let start;
+  function tick(now) {
+    if (!gauge.isConnected) return;
+    start ??= now;
+    const progress = Math.min(1, Math.max(0, (now - start - 250) / 1000));
+    label.textContent = before + Math.floor((after - before) * progress);
+    if (progress < 1) countFrames.set(gauge, requestAnimationFrame(tick));
+    else countFrames.delete(gauge);
+  }
+  countFrames.set(gauge, requestAnimationFrame(tick));
+}
+
+export function showPointGain(gauge, amount, quizReward = false) {
   const badge = gauge.querySelector('.score-gain');
   const ripple = gauge.querySelector('.score-ripple');
   for (const node of [badge, ripple]) {
@@ -8,7 +40,7 @@ export function showPointGain(gauge, amount) {
   }
   badge.textContent = '+' + amount;
   if (reduceMotion()) {
-    badge.animate([{ opacity: 1 }, { opacity: 1 }], 750);
+    badge.animate([{ opacity: 1 }, { opacity: 1 }], quizReward ? 1700 : 750);
     return;
   }
   badge.animate(
@@ -18,7 +50,7 @@ export function showPointGain(gauge, amount) {
       { opacity: 1, transform: 'translateY(-2px) scale(1)', offset: 0.72 },
       { opacity: 0, transform: 'translateY(-9px) scale(1)' }
     ],
-    850
+    quizReward ? 1700 : 850
   );
   ripple.animate(
     [

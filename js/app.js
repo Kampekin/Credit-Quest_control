@@ -72,6 +72,9 @@ async function renderBoard(reward = null) {
     );
   }
   enterScreen();
+  if (reward?.awarded > 0) {
+    app.querySelector('[data-player="' + reward.playerId + '"]').scrollIntoView({ block: 'nearest' });
+  }
 }
 async function quizView(inner) {
   const stamp = epoch;

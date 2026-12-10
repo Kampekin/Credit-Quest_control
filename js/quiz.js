@@ -49,8 +49,10 @@ export function submitAnswer(state, value, now = Date.now()) {
   if (!timedOut && !format.accepts(question, value)) return false;
   const correct = !timedOut && format.judge(question, value);
   const player = state.players.find((p) => p.id === playerId);
-  const awarded = correct ? Math.min(question.correctPoints, RULES.maxPoints - player.points) : 0;
-  player.points += awarded;
+  const scoreBefore = player.points;
+  const scoreAfter = Math.min(RULES.maxPoints, scoreBefore + (correct ? question.correctPoints : 0));
+  const awarded = scoreAfter - scoreBefore;
+  player.points = scoreAfter;
   state.history.push({
     playerId,
     questionId: question.id,
@@ -59,7 +61,7 @@ export function submitAnswer(state, value, now = Date.now()) {
     timedOut,
     awarded
   });
-  Object.assign(state.quiz, { correct, timedOut, awarded });
+  Object.assign(state.quiz, { correct, timedOut, awarded, scoreBefore, scoreAfter });
   state.screen = 'feedback';
   return true;
 }

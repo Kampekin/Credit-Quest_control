@@ -555,6 +555,18 @@ body[data-screen='board'] {
   pointer-events: none;
   opacity: 0;
 }
+.quiz-gain .gauge-fill circle {
+  transition: stroke-dashoffset 1s linear 250ms;
+}
+.quiz-score {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px clamp(18px, 3vw, 32px);
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
 .score-ripple {
   inset: 0;
   border: max(3px, 0.65cqw) solid var(--player);

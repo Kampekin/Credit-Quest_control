@@ -1,6 +1,6 @@
 import { RULES, COLORS } from './config.js';
 import { seatsFor, isReversed } from './player.js';
-import { showPointGain } from './motion.js';
+import { countQuizGain, showPointGain, stopScoreCount } from './motion.js';
 import { icon } from './icons.js';
 import { formats } from './quiz.js';
 
@@ -88,6 +88,7 @@ export function board(state, names) {
 export function updatePanel(slot, player, order, gain = 0) {
   const gauge = slot.querySelector('.gauge');
   const arc = gauge.querySelector('circle');
+  stopScoreCount(gauge);
   const offset = (points) => 100 * (1 - points / RULES.maxPoints);
   const previous = gauge.hasAttribute('aria-valuenow')
     ? Number(gauge.getAttribute('aria-valuenow'))
@@ -99,9 +100,11 @@ export function updatePanel(slot, player, order, gain = 0) {
     arc.style.transition = '';
   }
   gauge.setAttribute('aria-valuenow', player.points);
+  const label = gauge.querySelector('.gauge-value strong');
+  label.textContent = player.points;
+  if (gain > 0) countQuizGain(gauge, label, previous, player.points);
   arc.style.strokeDashoffset = offset(player.points);
-  slot.querySelector('.gauge-value strong').textContent = player.points;
-  if (player.points > previous) showPointGain(gauge, player.points - previous);
+  if (player.points > previous) showPointGain(gauge, player.points - previous, gain > 0);
   slot.querySelector('.plus').disabled = player.finished || player.points >= RULES.maxPoints;
   slot.querySelector('.minus').disabled = player.finished || player.points <= 0;
   slot.querySelector('.q-knob').disabled = player.finished;
@@ -165,7 +168,8 @@ export function feedback(quiz, value) {
     ${quiz.correct ? `<span class="earned">+${quiz.awarded} pts</span>` : ''}</header>
     <div class="explanation">${selected ? `<div class="submitted-answer"><small>Your answer</small><p>${e(selected.label)}</p></div>` : ''}
       <small>Correct answer</small><h2>${e(format.correctText(quiz.question))}</h2>
-      ${quiz.question.explanation ? '<p>' + e(quiz.question.explanation) + '</p>' : ''}</div></section>
+      ${quiz.question.explanation ? '<p>' + e(quiz.question.explanation) + '</p>' : ''}</div>
+    <div class="quiz-score"><span>Score</span><strong>${quiz.awarded ? quiz.scoreBefore + ' → ' : ''}${quiz.scoreAfter} pts</strong></div></section>
     ${act('return', 'Back to board <span class="return-count" aria-hidden="true"></span>')}`;
 }
 export function results(players) {
