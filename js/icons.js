@@ -1,4 +1,6 @@
 const paths = {
+  orient: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 7v9m-4-4 4 4 4-4"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="3"/>',
   book: '<path d="M3 5c4-1.5 6.5-.8 9 1.1C14.5 4.2 17 3.5 21 5v14c-4-1.5-6.5-.8-9 1.1C9.5 18.2 7 17.5 3 19zM12 7v13"/>',
   users:
     '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/>',

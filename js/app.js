@@ -1,5 +1,5 @@
 import { RULES } from './config.js';
-import { makeDraft, exchange } from './player.js';
+import { makeDraft, exchange, isReversed } from './player.js';
 import { newState, createSession, discard, finishSession } from './state.js';
 import { adjustPoints, recordGoal } from './game.js';
 import { database } from './database.js';
@@ -7,11 +7,13 @@ import { beginQuiz, drawGenres, selectQuestion, startQuestionClock, submitAnswer
 import { reelRows, spinReel } from './roulette.js';
 import { enterQuizFullscreen, leaveQuizFullscreen } from './fullscreen.js';
 import { bindSwipe } from './swipe.js';
+import { flipToQuiz } from './motion.js';
 import * as ui from './ui.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
 const helpDialog = document.querySelector('#help');
+const stopDialog = document.querySelector('#stop-dialog');
 let state = newState();
 let epoch = 0;
 let timer;
@@ -26,6 +28,10 @@ function message(text = '') {
 function cancelWork() {
   epoch++;
   clearTimeout(timer);
+  app
+    .querySelector('.flip-frame')
+    ?.getAnimations({ subtree: true })
+    .forEach((animation) => animation.cancel());
   currentDraw = null;
   rouletteError = '';
   message();
@@ -34,6 +40,7 @@ function goHome() {
   cancelWork();
   void leaveQuizFullscreen();
   helpDialog.close();
+  stopDialog.close();
   discard(state);
   state = newState();
   render();
@@ -42,7 +49,7 @@ function render() {
   const screen = state.screen;
   document.body.dataset.screen = screen;
   if (screen === 'title') app.innerHTML = ui.title();
-  if (screen === 'setup') app.innerHTML = ui.setup(state.draft);
+  if (screen === 'setup') app.innerHTML = ui.setup(state.draft, state.faceNear);
   if (screen === 'results') app.innerHTML = ui.results(state.results);
 }
 function enterScreen() {
@@ -62,8 +69,8 @@ async function renderBoard(reward = null) {
   for (const slot of app.querySelectorAll('.seat-slot')) {
     const player = state.players.find((p) => p.id === Number(slot.dataset.player));
     ui.updatePanel(slot, player, state.finishOrder, reward?.playerId === player.id ? reward.awarded : 0);
-    bindSwipe(slot.querySelector('.swipe-track'), player.seat.startsWith('top'), () =>
-      run(() => launchQuiz(player.id))
+    bindSwipe(slot.querySelector('.swipe-track'), isReversed(player, state.faceNear), () =>
+      run(() => launchQuiz(player.id, slot.querySelector('.player-panel')))
     );
   }
   enterScreen();
@@ -119,11 +126,13 @@ async function quizFailure(text) {
       '</p><div class="actions"><button class="secondary" data-act="retry">Retry</button><button class="primary" data-act="return">Back to board</button></div>'
   );
 }
-async function launchQuiz(id) {
+async function launchQuiz(id, panel) {
   if (!beginQuiz(state, id)) return;
+  const stamp = ++epoch;
   message();
   enterQuizFullscreen(app);
-  await spin();
+  await flipToQuiz(app, panel);
+  if (stamp === epoch) await spin();
 }
 async function start() {
   state.busy = true;
@@ -131,7 +140,7 @@ async function start() {
   const form = app.querySelector('.setup-layout');
   form.inert = true;
   try {
-    const next = await createSession(state.draft);
+    const next = await createSession(state.draft, state.faceNear);
     if (stamp !== epoch) {
       discard(next);
       return;
@@ -188,6 +197,18 @@ async function handleClick(event) {
     enterScreen();
     return;
   }
+  if (act === 'orient' && (state.screen === 'setup' || state.screen === 'board')) {
+    state.faceNear = !state.faceNear;
+    if (state.screen === 'board') await renderBoard();
+    else render();
+    app.querySelector('[data-act="orient"]')?.focus({ preventScroll: true });
+    return;
+  }
+  if (act === 'stop' && state.screen === 'board') {
+    stopDialog.returnValue = '';
+    stopDialog.showModal();
+    return;
+  }
   if (state.screen === 'setup') {
     if (count) {
       state.draft = makeDraft(Number(count), state.draft);
@@ -210,15 +231,7 @@ async function handleClick(event) {
     } else if (act === 'goal') await goal(id, slot);
     return;
   }
-  if (act === 'return' && (state.screen === 'feedback' || rouletteError)) {
-    const reward = state.quiz;
-    cancelWork();
-    void leaveQuizFullscreen();
-    state.quiz = null;
-    state.screen = 'board';
-    await renderBoard(reward);
-    return;
-  }
+  if (act === 'return') return returnToBoard();
   if (state.screen === 'roulette') {
     if (act === 'retry' && rouletteError) await spin();
     if (act === 'question' && currentDraw && !rouletteError) {
@@ -240,23 +253,42 @@ async function handleClick(event) {
     await resolveAnswer(value);
   }
 }
+async function returnToBoard() {
+  if (state.screen !== 'feedback' && !(state.screen === 'roulette' && rouletteError)) return;
+  const reward = state.quiz;
+  cancelWork();
+  void leaveQuizFullscreen();
+  state.quiz = null;
+  state.screen = 'board';
+  await renderBoard(reward);
+}
 async function resolveAnswer(value) {
   if (!submitAnswer(state, value)) return;
   clearTimeout(timer);
-  await quizView(ui.feedback(state.quiz));
+  if (await quizView(ui.feedback(state.quiz))) {
+    state.quiz.returnAt = Date.now() + RULES.feedbackDuration;
+    refreshClock();
+  }
 }
 function refreshClock() {
-  if (state.screen !== 'question' || state.quiz.deadline == null) return;
+  const feedback = state.screen === 'feedback';
+  if (!feedback && state.screen !== 'question') return;
+  const deadline = feedback ? state.quiz.returnAt : state.quiz.deadline;
+  if (deadline == null) return;
   clearTimeout(timer);
-  const remaining = state.quiz.deadline - Date.now();
+  const remaining = deadline - Date.now();
   if (remaining <= 0) {
-    run(() => resolveAnswer(null));
+    run(feedback ? returnToBoard : () => resolveAnswer(null));
     return;
   }
   const seconds = Math.ceil(remaining / 1000);
-  const countdown = app.querySelector('.countdown');
-  countdown.querySelector('b').textContent = seconds;
-  countdown.classList.toggle('last-seconds', seconds <= 5);
+  if (feedback) {
+    app.querySelector('.return-count').textContent = seconds + 's';
+  } else {
+    const countdown = app.querySelector('.countdown');
+    countdown.querySelector('b').textContent = seconds;
+    countdown.classList.toggle('last-seconds', seconds <= 5);
+  }
   timer = setTimeout(refreshClock, remaining - (seconds - 1) * 1000);
 }
 document.addEventListener('visibilitychange', () => {
@@ -275,7 +307,7 @@ app.addEventListener('click', (event) => run(() => handleClick(event)));
 app.addEventListener('input', (event) => {
   if (state.screen !== 'setup' || state.busy || !event.target.dataset.name) return;
   state.draft.find((p) => p.id === Number(event.target.dataset.name)).name = event.target.value;
-  app.querySelector('#preview').innerHTML = ui.preview(state.draft);
+  app.querySelector('#preview').innerHTML = ui.preview(state.draft, state.faceNear);
 });
 app.addEventListener('change', (event) => {
   if (state.screen !== 'setup' || state.busy) return;
@@ -290,6 +322,12 @@ app.addEventListener('change', (event) => {
 });
 helpDialog.addEventListener('click', (event) => {
   if (event.target.closest('[data-act="close-help"]') || event.target === helpDialog) helpDialog.close();
+});
+stopDialog.addEventListener('close', () => {
+  if (stopDialog.returnValue === 'end' && state.screen === 'board') {
+    goHome();
+    enterScreen();
+  }
 });
 window.addEventListener('pagehide', goHome);
 render();

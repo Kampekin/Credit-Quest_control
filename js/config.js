@@ -7,6 +7,7 @@ export const RULES = Object.freeze({
   nameLimit: 20,
   swipeDistance: 60,
   rouletteDuration: 2700,
+  feedbackDuration: 10000,
   isFinished: (players, finishOrder) => finishOrder.length === players.length
 });
 export const COLORS = [

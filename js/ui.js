@@ -1,5 +1,6 @@
 import { RULES, COLORS } from './config.js';
-import { seatsFor } from './player.js';
+import { seatsFor, isReversed } from './player.js';
+import { showPointGain } from './motion.js';
 import { icon } from './icons.js';
 import { formats } from './quiz.js';
 
@@ -35,19 +36,22 @@ export function help() {
     <li>Swipe Q to play a quiz, or focus Q and press Enter.</li>
     <li>At ${RULES.maxPoints} points, tap Finish to claim your place.</li></ol>`;
 }
-function seatStyle(s) {
-  return `grid-row:${s.row + 1};grid-column:${1 + (s.index * 6) / s.length} / span ${6 / s.length};order:${s.row * 3 + s.index}`;
+function seatStyle(s, nearRow = 2) {
+  return `grid-row:${s.row ? nearRow : 1};grid-column:${1 + (s.index * 6) / s.length} / span ${6 / s.length};order:${s.row * 4 + s.index}`;
 }
-export function preview(players) {
+export function preview(players, faceNear) {
   const seats = seatsFor(players.length);
   return `<div class="preview-board">${players
     .map((p) => {
       const s = seats.find((item) => item.id === p.seat);
-      return `<div class="preview-seat color-${p.color} ${s.row === 0 ? 'reverse' : ''}" style="${seatStyle(s)}"><span>P${p.id}</span><b>${e(p.name) || '—'}</b></div>`;
+      return `<div class="preview-seat color-${p.color} ${isReversed(p, faceNear) ? 'reverse' : ''}" style="${seatStyle(s)}"><span>P${p.id}</span><b>${e(p.name) || '—'}</b></div>`;
     })
     .join('')}</div>`;
 }
-export function setup(players) {
+function orientationButton(faceNear) {
+  return `<button class="secondary orientation-toggle" data-act="orient" aria-pressed="${faceNear}">${icon('orient')}Face near side</button>`;
+}
+export function setup(players, faceNear) {
   const seats = seatsFor(players.length);
   return (
     header() +
@@ -65,7 +69,8 @@ export function setup(players) {
     </fieldset>`
     )
     .join('')}</div></section>
-  <aside class="surface setup-side"><h2>${icon('tablet')} Seating</h2><div class="side-label">Far side</div><div id="preview">${preview(players)}</div><div class="side-label">Near side</div>
+  <aside class="surface setup-side"><h2>${icon('tablet')} Seating</h2><div class="side-label">Far side</div><div id="preview">${preview(players, faceNear)}</div><div class="side-label">Near side</div>
+    ${orientationButton(faceNear)}
     ${nextButton('start', 'Start game')}</aside></div></main>`
   );
 }
@@ -74,22 +79,27 @@ export function board(state, names) {
   return `<main class="game-board" aria-label="Game board">${state.players
     .map((p, i) => {
       const seat = seats.find((s) => s.id === p.seat);
-      return `<section class="seat-slot ${seat.row ? 'near' : 'far'}" style="${seatStyle(seat)}" data-player="${p.id}"><div class="player-panel color-${p.color} ${seat.row ? '' : 'reverse'}">
+      return `<section class="seat-slot ${seat.row ? 'near' : 'far'}" style="${seatStyle(seat, 3)}" data-player="${p.id}"><div class="player-panel color-${p.color} ${isReversed(p, state.faceNear) ? 'reverse' : ''}">
       <header class="panel-band"><span class="player-number">PLAYER <b>${p.id}</b><i class="${p.id < 3 ? 'alt' : ''}"></i></span><span class="player-name" title="${e(names[i])}">${e(names[i])}</span></header>
       <div class="panel-body"><div class="gauge" role="progressbar" aria-label="Points for player ${p.id}" aria-valuemin="0" aria-valuemax="${RULES.maxPoints}">
-      <svg class="gauge-fill" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44.3" pathLength="100" /></svg><div class="gauge-value"><strong></strong><span>pts</span></div></div>
+      <svg class="gauge-fill" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44.3" pathLength="100" /></svg><div class="gauge-value"><strong></strong><span>pts</span></div><i class="score-ripple" aria-hidden="true"></i><b class="score-gain" aria-hidden="true"></b></div>
       <div class="panel-controls"><div class="point-controls"><button class="plus" data-point="1" aria-label="Add ${RULES.pointStep} points to player ${p.id}">+${RULES.pointStep}</button><span>Points</span>
       <button class="minus" data-point="-1" aria-label="Subtract ${RULES.pointStep} points from player ${p.id}">−${RULES.pointStep}</button></div>
       <div class="swipe-track"><button class="q-knob" title="Swipe or press Enter" aria-label="Start quiz for player ${p.id}">Q<span class="knob-arrows"></span></button></div>
       </div></div><button class="goal-button" data-act="goal" hidden>Finish ${icon('flag')}</button>
     </div></section>`;
     })
-    .join('')}</main>`;
+    .join(
+      ''
+    )}<div class="board-tools" role="group" aria-label="Game controls">${orientationButton(state.faceNear)}${act('stop', icon('stop') + 'End game', 'secondary stop-game')}</div></main>`;
 }
 export function updatePanel(slot, player, order, gain = 0) {
   const gauge = slot.querySelector('.gauge');
   const arc = gauge.querySelector('circle');
   const offset = (points) => 100 * (1 - points / RULES.maxPoints);
+  const previous = gauge.hasAttribute('aria-valuenow')
+    ? Number(gauge.getAttribute('aria-valuenow'))
+    : player.points - gain;
   if (!gauge.hasAttribute('aria-valuenow')) {
     arc.style.transition = 'none';
     arc.style.strokeDashoffset = offset(player.points - gain);
@@ -99,6 +109,7 @@ export function updatePanel(slot, player, order, gain = 0) {
   gauge.setAttribute('aria-valuenow', player.points);
   arc.style.strokeDashoffset = offset(player.points);
   slot.querySelector('.gauge-value strong').textContent = player.points;
+  if (player.points > previous) showPointGain(gauge, player.points - previous);
   slot.querySelector('.plus').disabled = player.finished || player.points >= RULES.maxPoints;
   slot.querySelector('.minus').disabled = player.finished || player.points <= 0;
   slot.querySelector('.q-knob').disabled = player.finished;
@@ -110,7 +121,7 @@ export function updatePanel(slot, player, order, gain = 0) {
 export function quizShell(state, name, inner) {
   const p = state.players.find((p) => p.id === state.quiz.playerId);
   const playerName = name === 'Player ' + p.id ? '' : '<span>' + e(name) + '</span>';
-  return `<main class="quiz-stage"><section class="quiz-card color-${p.color} ${p.seat.startsWith('top') ? 'reverse' : ''}">
+  return `<main class="quiz-stage"><section class="quiz-card color-${p.color} ${isReversed(p, state.faceNear) ? 'reverse' : ''}">
     <div class="quiz-top"><div class="quiz-person"><i></i>PLAYER ${p.id}${playerName}</div>
     ${state.screen === 'question' ? questionStats(state.quiz.question) : ''}</div><div class="quiz-content">${inner}</div></section></main>`;
 }
@@ -147,7 +158,8 @@ export function quizQuestion(quiz) {
 export function feedback(quiz) {
   return `<div class="judgment ${quiz.correct ? 'correct' : 'incorrect'}">${icon(quiz.correct ? 'check' : 'close')}</div><h1>${quiz.timedOut ? 'Time’s up' : quiz.correct ? 'Correct!' : 'Incorrect'}</h1>
   ${quiz.correct ? `<p class="earned">+${quiz.awarded} pts</p>` : ''}<div class="explanation"><small>Correct answer</small><h2>${e(formats[quiz.question.type].correctText(quiz.question))}</h2>
-  ${quiz.question.explanation ? '<p>' + e(quiz.question.explanation) + '</p>' : ''}</div>${nextButton('return', 'Back to board')}`;
+  ${quiz.question.explanation ? '<p>' + e(quiz.question.explanation) + '</p>' : ''}</div>
+  ${act('return', 'Back to board <span class="return-count" aria-hidden="true"></span>')}`;
 }
 export function results(players) {
   return (

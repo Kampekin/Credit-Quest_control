@@ -21,6 +21,14 @@
     <div id="app"></div>
     <div id="notice" role="alert" hidden></div>
     <dialog id="help" aria-labelledby="help-title"></dialog>
+    <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-description">
+      <h2 id="stop-title">End this game?</h2>
+      <p id="stop-description">Players and scores will be cleared.</p>
+      <form method="dialog" class="actions">
+        <button type="submit" value="keep" class="secondary" autofocus>Keep playing</button>
+        <button type="submit" value="end" class="primary danger">End game</button>
+      </form>
+    </dialog>
     <noscript>Enable JavaScript to play Credit Quest.</noscript>
   </body>
 </html>

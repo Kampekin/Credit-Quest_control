@@ -1,5 +1,9 @@
 import { COLORS, RULES } from './config.js';
 
+export function isReversed(player, faceNear) {
+  return !faceNear && player.seat.startsWith('top');
+}
+
 export function seatsFor(count) {
   return ['top', 'bottom'].flatMap((side, row) => {
     const length = row === 0 ? Math.floor(count / 2) : Math.ceil(count / 2);

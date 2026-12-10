@@ -5,6 +5,7 @@ import { RULES } from './config.js';
 export function newState() {
   return {
     screen: 'title',
+    faceNear: false,
     draft: [],
     players: [],
     finishOrder: [],
@@ -26,9 +27,10 @@ export function discard(state) {
   Object.assign(state, newState());
 }
 
-export async function createSession(draft) {
+export async function createSession(draft, faceNear = false) {
   validatePlayers(draft);
   const next = newState();
+  next.faceNear = faceNear;
   next.vault = await createVault();
   try {
     for (const { id, name, color, seat } of draft) {

@@ -284,12 +284,16 @@ test('iPad Air touch targets fit in both orientations', async ({ page }) => {
     [1024, 1366]
   ]) {
     await page.setViewportSize({ width, height });
-    const buttons = await page.locator('.point-controls button,.q-knob').evaluateAll((nodes) =>
-      nodes.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { width: r.width, height: r.height, x: r.x, y: r.y };
-      })
-    );
+    const tools = await page.locator('.board-tools').boundingBox();
+    expect(Math.abs(tools.y + tools.height / 2 - height / 2)).toBeLessThan(2);
+    const buttons = await page
+      .locator('.point-controls button,.q-knob,.board-tools button')
+      .evaluateAll((nodes) =>
+        nodes.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { width: r.width, height: r.height, x: r.x, y: r.y };
+        })
+      );
     for (const b of buttons) {
       expect(b.width).toBeGreaterThanOrEqual(43.9);
       expect(b.height).toBeGreaterThanOrEqual(43.9);
@@ -299,4 +303,107 @@ test('iPad Air touch targets fit in both orientations', async ({ page }) => {
       expect(b.y + b.height).toBeLessThanOrEqual(height + 1);
     }
   }
+});
+
+test('Orientation follows the setup preview, board toggle, swipe and quiz', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await setup(page, 4);
+  const orient = page.getByRole('button', { name: 'Face near side' });
+  await orient.click();
+  await expect(page.locator('.preview-seat.reverse')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Start game', exact: true }).click();
+  await expect(orient).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.player-panel.reverse')).toHaveCount(0);
+  const panel = page.locator('[data-player="1"]');
+  await panel.locator('.plus').click();
+  await orient.click();
+  await expect(page.locator('.player-panel.reverse')).toHaveCount(2);
+  await orient.click();
+  await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '2');
+  const q = await panel.locator('.q-knob').boundingBox();
+  const x = q.x + q.width / 2,
+    y = q.y + q.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 85, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Show question' })).toBeEnabled();
+  await expect(page.locator('.quiz-card')).not.toHaveClass(/reverse/);
+});
+
+test('Ending a game can be cancelled or confirmed from the board center', async ({ page }) => {
+  await board(page, 4);
+  const boardEnd = page.locator('.board-tools').getByRole('button', { name: 'End game' });
+  const dialog = page.getByRole('dialog', { name: 'End this game?' });
+  await page.locator('[data-player="2"] .plus').click();
+  await boardEnd.click();
+  await dialog.getByRole('button', { name: 'Keep playing' }).click();
+  await expect(page.locator('[data-player="2"] .gauge')).toHaveAttribute('aria-valuenow', '2');
+  await boardEnd.click();
+  await dialog.getByRole('button', { name: 'End game' }).click();
+  await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await page.getByRole('button', { name: 'Start game' }).click();
+  await expect(page.locator('[data-player="2"] .gauge')).toHaveAttribute('aria-valuenow', '0');
+});
+
+test('The selected card flips in place, then the back expands to the viewport', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await useQuestion(page, 0, 7);
+  await board(page, 4);
+  const panel = page.locator('[data-player="1"] .player-panel');
+  const source = await panel.boundingBox();
+  await panel.locator('.q-knob').press('Enter');
+  const frames = await page.locator('.flip-frame').evaluate((frame) => {
+    const front = frame.querySelector('.player-panel');
+    const back = frame.querySelector('.flip-back');
+    const [turn] = front.getAnimations();
+    const [reveal] = back.getAnimations();
+    const [expand] = frame.getAnimations();
+    turn.pause();
+    reveal.pause();
+    expand.pause();
+    turn.currentTime = 220;
+    reveal.currentTime = 220;
+    expand.currentTime = 220;
+    const first = frame.getBoundingClientRect().toJSON();
+    const midTurn = getComputedStyle(front).transform;
+    const hiddenBack = getComputedStyle(back).opacity;
+    turn.currentTime = 260;
+    reveal.currentTime = 520;
+    expand.currentTime = 800;
+    const middle = frame.getBoundingClientRect().toJSON();
+    expand.currentTime = 1000;
+    const last = frame.getBoundingClientRect().toJSON();
+    const player = frame.querySelector('.player-number').textContent;
+    turn.finish();
+    reveal.finish();
+    expand.finish();
+    return { first, middle, last, midTurn, hiddenBack, player, width: innerWidth, height: innerHeight };
+  });
+  expect(frames.player).toContain('PLAYER 1');
+  expect(frames.midTurn).toMatch(/^matrix3d/);
+  expect(frames.hiddenBack).toBe('0');
+  expect(frames.first.width).toBeCloseTo(source.width, 0);
+  expect(frames.first.x).toBeCloseTo(source.x, 0);
+  expect(frames.middle.width).toBeGreaterThan(frames.first.width);
+  expect(frames.last.width).toBeCloseTo(frames.width, 0);
+  expect(frames.last.height).toBeCloseTo(frames.height, 0);
+  await expect(page.getByRole('button', { name: 'Show question' })).toBeEnabled();
+  await expect(page.locator('.quiz-card')).toHaveClass(/reverse/);
+});
+
+test('Results return after ten seconds and the reward is applied once', async ({ page }) => {
+  await useQuestion(page, 0, 7);
+  await board(page, 4);
+  await page.locator('[data-player="4"] .q-knob').press('Enter');
+  await page.getByRole('button', { name: 'Show question' }).click();
+  await page.clock.install();
+  await page.getByRole('button', { name: 'A Library' }).click();
+  await expect(page.locator('.return-count')).toHaveText('10s');
+  await page.clock.fastForward(9000);
+  await expect(page.locator('.return-count')).toHaveText('1s');
+  await page.clock.fastForward(1000);
+  await expect(page.locator('[data-player="4"] .gauge')).toHaveAttribute('aria-valuenow', '7');
+  await expect(page.locator('[data-player="4"] .score-gain')).toHaveText('+7');
 });

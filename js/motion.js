@@ -1,0 +1,91 @@
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function showPointGain(gauge, amount) {
+  const badge = gauge.querySelector('.score-gain');
+  const ripple = gauge.querySelector('.score-ripple');
+  for (const node of [badge, ripple]) {
+    for (const animation of node.getAnimations()) animation.cancel();
+  }
+  badge.textContent = '+' + amount;
+  if (reduceMotion()) {
+    badge.animate([{ opacity: 1 }, { opacity: 1 }], 750);
+    return;
+  }
+  badge.animate(
+    [
+      { opacity: 0, transform: 'translateY(6px) scale(.85)' },
+      { opacity: 1, transform: 'translateY(0) scale(1.08)', offset: 0.18 },
+      { opacity: 1, transform: 'translateY(-2px) scale(1)', offset: 0.72 },
+      { opacity: 0, transform: 'translateY(-9px) scale(1)' }
+    ],
+    850
+  );
+  ripple.animate(
+    [
+      { opacity: 0.9, transform: 'scale(.98)' },
+      { opacity: 0, transform: 'scale(1.14)' }
+    ],
+    { duration: 720, easing: 'ease-out' }
+  );
+}
+
+// Keep the original panel as the front face until its back covers the viewport.
+export async function flipToQuiz(app, panel) {
+  const rect = panel.getBoundingClientRect();
+  const radius = getComputedStyle(panel).borderRadius;
+  const frame = document.createElement('div');
+  frame.className = 'flip-frame';
+  frame.inert = true;
+  frame.setAttribute('aria-hidden', 'true');
+  const back = document.createElement('div');
+  back.className = 'flip-back';
+  const mark = document.createElement('b');
+  mark.textContent = 'Q';
+  mark.classList.toggle('reverse', panel.classList.contains('reverse'));
+  back.append(mark);
+  panel.closest('.game-board').inert = true;
+  frame.append(panel, back);
+  app.append(frame);
+
+  if (reduceMotion()) {
+    panel.hidden = true;
+    await frame.animate([{ opacity: 0 }, { opacity: 1 }], 140).finished.catch(() => {});
+    return;
+  }
+  const start = {
+    left: rect.left + 'px',
+    top: rect.top + 'px',
+    width: rect.width + 'px',
+    height: rect.height + 'px',
+    borderRadius: radius
+  };
+  const full = { left: '0px', top: '0px', width: '100%', height: '100%', borderRadius: '0px' };
+  // Turn each face through its own quarter turn. This also keeps the back
+  // from bleeding through the front when WebKit composites native fullscreen.
+  const orientation = panel.classList.contains('reverse') ? ' rotateZ(180deg)' : '';
+  const frontTurn = panel.animate(
+    [
+      { transform: 'perspective(1100px) rotateY(0deg)' + orientation, opacity: 1 },
+      { opacity: 1, offset: 0.97 },
+      { transform: 'perspective(1100px) rotateY(90deg)' + orientation, opacity: 0 }
+    ],
+    {
+      duration: 260,
+      easing: 'ease-in',
+      fill: 'forwards'
+    }
+  );
+  const backTurn = back.animate(
+    [
+      { transform: 'perspective(1100px) rotateY(-90deg)', opacity: 0 },
+      { opacity: 1, offset: 0.02 },
+      { transform: 'perspective(1100px) rotateY(0deg)', opacity: 1 }
+    ],
+    { delay: 260, duration: 260, easing: 'ease-out', fill: 'both' }
+  );
+  const expand = frame.animate(
+    [start, { ...start, offset: 0.52, easing: 'cubic-bezier(.3,.05,.18,1)' }, full],
+    { duration: 1000, fill: 'both' }
+  );
+  await Promise.allSettled([frontTurn.finished, backTurn.finished, expand.finished]);
+}
