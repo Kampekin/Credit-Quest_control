@@ -101,9 +101,7 @@ button:active:not(:disabled) {
   width: 36px;
   height: 36px;
 }
-.help-button,
-.secondary,
-.icon-button {
+.secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -115,9 +113,6 @@ button:active:not(:disabled) {
   padding: 0 17px;
   font-weight: 650;
   font-size: 14px;
-}
-.help-button .icon {
-  width: 17px;
 }
 .primary {
   display: inline-flex;
@@ -200,29 +195,6 @@ button:active:not(:disabled) {
   font-weight: 500;
   letter-spacing: 0.025em;
   margin-bottom: 22px;
-}
-.hero-spec {
-  display: flex;
-  gap: 13px;
-  align-items: center;
-  margin-top: 17px;
-  color: #566c5d;
-  font-size: 12px;
-  font-weight: 550;
-}
-.hero-spec span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.hero-spec .icon {
-  width: 15px;
-  height: 15px;
-}
-.hero-spec i {
-  height: 12px;
-  width: 1px;
-  background: #bdcbbd;
 }
 .hero-art {
   position: relative;
@@ -451,8 +423,11 @@ body[data-screen='board'] {
   gap: 8px;
 }
 .board-tools button,
-.setup-side .orientation-toggle {
-  min-height: 44px;
+.orientation-toggle,
+#stop-dialog .danger {
+  width: 48px;
+  min-height: 48px;
+  padding: 0;
 }
 .orientation-toggle[aria-pressed='true'] {
   color: #15553f;
@@ -460,10 +435,13 @@ body[data-screen='board'] {
   background: #dceee2;
 }
 .setup-side .orientation-toggle {
-  width: 100%;
+  display: flex;
+  margin-inline: auto;
 }
 .stop-game {
   color: #864438;
+  background: #fff8f6;
+  border-color: #e5cfc9;
 }
 #stop-dialog p {
   margin: 12px 0 24px;
@@ -501,7 +479,7 @@ body[data-screen='board'] {
 .panel-band {
   flex: none;
   height: 18.57%;
-  background: var(--player);
+  background: color-mix(in srgb, var(--player) 77%, black);
   display: grid;
   grid-template-columns: 43% 1fr;
   align-items: center;
@@ -509,10 +487,7 @@ body[data-screen='board'] {
   color: #fff;
 }
 .color-green .panel-band {
-  background: color-mix(in srgb, var(--player) 85%, black);
-}
-.color-orange .panel-band {
-  background: color-mix(in srgb, var(--player) 96%, black);
+  background: color-mix(in srgb, var(--player) 66%, black);
 }
 .player-number {
   font-size: 5.45cqw;
@@ -785,6 +760,8 @@ body[data-screen='board'] {
   flex: none;
   gap: 12px;
   min-height: 54px;
+  width: min(100%, 940px);
+  margin-inline: auto;
   padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
 }
@@ -798,7 +775,19 @@ body[data-screen='board'] {
   min-width: 0;
   white-space: nowrap;
 }
-.quiz-person span {
+.quiz-person > div {
+  min-width: 0;
+  overflow: hidden;
+}
+.quiz-person i {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 4px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--player) 28%, transparent);
+}
+.quiz-person strong {
+  display: block;
   font-size: 16px;
   letter-spacing: 0;
   overflow: hidden;
@@ -809,12 +798,24 @@ body[data-screen='board'] {
   font-weight: 650;
 }
 .quiz-stats > span {
-  padding: 8px 13px;
-  border-radius: 8px;
-  background: #e7eee5;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid #d5dfd7;
+  border-radius: 10px;
+  background: white;
+  white-space: nowrap;
+}
+.quiz-stats .quiz-reward {
+  color: #755321;
+  background: #faf0d8;
+  border-color: #e9dbb9;
 }
 .countdown {
   font-variant-numeric: tabular-nums;
+  min-width: 78px;
+  justify-content: center;
 }
 .quiz-stats .last-seconds {
   color: #993b27;
@@ -840,7 +841,7 @@ body[data-screen='board'] {
   margin-bottom: 20px;
 }
 body[data-screen='roulette'] .quiz-stage {
-  background: #132f2a;
+  background: radial-gradient(ellipse at 50% 45%, #224c40, #132f2a 75%);
   color: #f7fcf7;
 }
 body[data-screen='roulette'] .quiz-top {
@@ -859,6 +860,9 @@ body[data-screen='roulette'] .primary {
   overflow: hidden;
   border-radius: 18px;
   background: #1f4139;
+  box-shadow:
+    0 0 0 1px #86ba9b52,
+    0 12px 36px #081f1933;
 }
 .reel-window::after {
   content: '';
@@ -879,8 +883,10 @@ body[data-screen='roulette'] .primary {
 }
 .reel-row {
   height: var(--row-height);
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
   padding-inline: 20px;
   font-size: clamp(22px, 5.6vw, 80px);
   line-height: 1;
@@ -910,7 +916,8 @@ body[data-screen='roulette'] .primary {
   border-right-color: #b6eed6;
 }
 .settled .reel-marker {
-  background: #a6eca812;
+  background: #a6eca81c;
+  border-color: #b7f1ba;
 }
 .sr-only {
   position: absolute;
@@ -921,18 +928,64 @@ body[data-screen='roulette'] .primary {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.question-face {
+  position: relative;
+  overflow: hidden;
+  text-align: left;
+  border-radius: 22px;
+  padding: clamp(20px, 3.8vw, 44px);
+  color: #f6fbf5;
+  background: repeating-linear-gradient(135deg, transparent 0 18px, #b7f1ba08 18px 19px), #193c32;
+}
 .genre-chip {
   display: inline-flex;
-  background: #e3eee4;
-  color: #265f44;
-  padding: 6px 14px;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff10;
+  border: 1px solid #ffffff3b;
+  padding: 6px 12px;
   border-radius: 100px;
   font-weight: 650;
+  font-size: 14px;
+}
+.genre-dot {
+  width: 0.65em;
+  height: 0.65em;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 0 0 1px #ffffff60;
+}
+.reel-row .genre-dot {
+  width: 0.26em;
+  height: 0.26em;
+}
+.quiz-content .question-title {
+  margin: clamp(14px, 2.6vh, 26px) 0 0;
+  font-size: clamp(27px, 3.9vw, 48px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.time-track {
+  position: absolute;
+  inset: auto 0 0;
+  height: 5px;
+  background: #ffffff26;
+}
+.time-track i {
+  display: block;
+  height: 100%;
+  background: #a6e2ad;
+  transform-origin: left;
+  transition: transform 0.25s linear;
+}
+.time-track.last-seconds i {
+  background: #ffb280;
 }
 .answers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 12px;
+  margin-top: 16px;
 }
 .answers button {
   display: flex;
@@ -941,6 +994,7 @@ body[data-screen='roulette'] .primary {
   text-align: left;
   background: #fff;
   border: 1px solid var(--line);
+  box-shadow: 0 2px 0 #ced9cf;
   min-height: clamp(64px, 9dvh, 100px);
   border-radius: 14px;
   padding: 12px 18px;
@@ -948,18 +1002,65 @@ body[data-screen='roulette'] .primary {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.answers button span {
+.answers button:focus-visible,
+.answers button:active {
+  border-color: var(--green);
+  background: #edf6ed;
+}
+.answers .answer-key {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
   background: #e7eee3;
-  color: #45614d;
+  color: #365b45;
   border-radius: 8px;
-  padding: 7px 11px;
   font-size: 15px;
 }
+.result-card {
+  width: min(100%, 680px);
+  margin: 0 auto 22px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  text-align: left;
+  background: white;
+}
+.result-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(16px, 3vw, 32px);
+}
+.result-heading .judgment {
+  margin: 0;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  background: #ffffffb3;
+}
+.result-heading .judgment .icon {
+  width: 26px;
+  height: 26px;
+}
+.quiz-content .result-heading h1 {
+  margin: 0;
+  font-size: clamp(26px, 4vw, 44px);
+}
+.result-heading.timeout {
+  background: #fbefda;
+  color: #79571b;
+}
 .earned {
-  font-size: 22px;
+  margin-left: auto;
+  white-space: nowrap;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff9;
+  font-size: clamp(15px, 2vw, 22px);
   font-weight: 700;
   color: #216b46;
-  margin: -10px 0 20px;
 }
 .results {
   width: min(600px, 100%);
@@ -990,21 +1091,31 @@ body[data-screen='roulette'] .primary {
   background: #f8e8e3;
 }
 .explanation {
-  background: #f5f7f2;
-  border-radius: 14px;
-  padding: 19px;
-  margin-bottom: 20px;
+  padding: clamp(18px, 3vw, 32px);
+  overflow-wrap: anywhere;
 }
 .explanation small {
   color: var(--muted);
+  font-size: 14px;
+  font-weight: 650;
 }
 .explanation h2 {
-  font-size: 22px;
-  margin: 6px;
+  font-size: clamp(22px, 3vw, 34px);
+  line-height: 1.2;
+  margin: 4px 0 0;
 }
 .explanation p {
-  line-height: 1.75;
-  font-size: 15px;
+  line-height: 1.5;
+  margin-top: 10px;
+  font-size: 17px;
+}
+.submitted-answer {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+}
+.submitted-answer p {
+  margin-top: 2px;
 }
 .results {
   margin: 35px auto;
@@ -1049,34 +1160,6 @@ dialog {
 dialog::backdrop {
   background: #23382d66;
 }
-.dialog-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.dialog-heading h2 {
-  font-size: 24px;
-}
-.icon-button {
-  padding: 0;
-  width: 42px;
-}
-.help-list {
-  padding-left: 26px;
-}
-.help-list li {
-  margin: 15px 0;
-  padding-left: 5px;
-}
-.help-list li::marker {
-  color: var(--green);
-  font-weight: 700;
-}
-.help-list p {
-  font-size: 14px;
-  line-height: 1.8;
-  color: var(--muted);
-}
 .wide {
   width: 100%;
   margin-top: 17px;
@@ -1096,9 +1179,6 @@ dialog::backdrop {
   box-shadow: 0 4px 15px #0002;
 }
 @container (max-width:440px) {
-  .panel-band {
-    color: #152922;
-  }
   .player-panel {
     width: 96cqw;
     height: min(100cqh, 79cqw);
@@ -1169,10 +1249,6 @@ dialog::backdrop {
   .bar-inner {
     width: calc(100% - 32px);
   }
-  .help-button {
-    min-height: 40px;
-    padding: 0 12px;
-  }
   .home {
     padding-top: 18px;
   }
@@ -1194,9 +1270,6 @@ dialog::backdrop {
   .hero-copy > p {
     font-size: 13px;
     margin-bottom: 16px;
-  }
-  .hero-spec {
-    margin-top: 13px;
   }
   .hero-art {
     padding: 0 12% 12px;
@@ -1305,6 +1378,17 @@ dialog::backdrop {
   .quiz-content h1 {
     margin: 6px auto 12px;
   }
+  .question-face {
+    padding: 14px 20px;
+  }
+  .answers {
+    margin-top: 10px;
+    gap: 8px;
+  }
+  .answers button {
+    min-height: 48px;
+    padding: 6px 12px;
+  }
   .reel-window {
     --row-height: 44px;
     margin: 4px auto 10px;
@@ -1324,7 +1408,6 @@ dialog::backdrop {
     padding-inline: 0 3%;
   }
   .back-link,
-  .icon-button,
   .player-form input,
   .player-form select {
     min-height: 44px;
@@ -1445,7 +1528,21 @@ dialog::backdrop {
     gap: 8px;
   }
   .quiz-top {
-    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .quiz-stats {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .quiz-stats > span {
+    padding: 7px;
+  }
+  .countdown {
+    min-width: 0;
+  }
+  .quiz-stats .icon {
+    width: 16px;
+    height: 16px;
   }
   .quiz-card {
     padding-inline: 16px;

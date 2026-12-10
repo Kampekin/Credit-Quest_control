@@ -12,11 +12,31 @@ async function board(page, count) {
   await page.getByRole('button', { name: 'Start game', exact: true }).click();
   await expect(page.locator('.player-panel')).toHaveCount(count);
 }
-test('人数と座席の交換、名前の検証、タイトルのヘルプ', async ({ page }) => {
+async function trackFullscreen(page) {
+  await page.addInitScript(() => {
+    let current = null;
+    window.fullscreenCalls = [];
+    Object.defineProperty(document, 'fullscreenElement', { get: () => current });
+    Object.defineProperty(Element.prototype, 'requestFullscreen', {
+      value() {
+        current = this;
+        window.fullscreenCalls.push('enter ' + this.tagName);
+        return Promise.resolve();
+      }
+    });
+    Object.defineProperty(document, 'exitFullscreen', {
+      value() {
+        current = null;
+        window.fullscreenCalls.push('exit');
+        return Promise.resolve();
+      }
+    });
+  });
+}
+test('タイトルの表示、人数と座席の交換、名前の検証', async ({ page }) => {
   await page.goto(base);
-  await page.getByRole('button', { name: 'How to play' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: /how to play/i })).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText(/3–6 players|pts to finish/);
   await setup(page, 5);
   await page.locator('[data-id="3"]').selectOption('4');
   await expect(page.locator('[data-name="4"]')).toHaveValue('Player 3');
@@ -103,6 +123,7 @@ test('空のデータベースからボードに安全に戻る', async ({ page 
   db.close();
 });
 test('ゴール順位を表示して名前を破棄し、リロード後はタイトルになる', async ({ page }) => {
+  await trackFullscreen(page);
   await setup(page, 3);
   await page.locator('[data-name="2"]').fill('テスト用の名前');
   await page.getByRole('button', { name: 'Start game' }).click();
@@ -120,6 +141,7 @@ test('ゴール順位を表示して名前を破棄し、リロード後はタ�
     }
   }
   await expect(page.locator('.rank-list li').first()).toContainText('テスト用の名前');
+  expect(await page.evaluate(() => window.fullscreenCalls)).toEqual(['enter HTML', 'exit']);
   await page.getByRole('button', { name: 'Home' }).click();
   await expect(page.locator('body')).not.toContainText('テスト用の名前');
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
@@ -140,6 +162,10 @@ test('3〜6人の横画面と向き変更で横溢れ・パネルの重なりを
       [390, 844]
     ]) {
       await page.setViewportSize({ width, height });
+      const labelColors = await page
+        .locator('.panel-band .player-number,.panel-band .player-name')
+        .evaluateAll((labels) => [...new Set(labels.map((label) => getComputedStyle(label).color))]);
+      expect(labelColors).toEqual(['rgb(255, 255, 255)']);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (width > height)
         expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight + 1)).toBe(
@@ -163,6 +189,7 @@ test('3〜6人の横画面と向き変更で横溢れ・パネルの重なりを
   }
 });
 test('Web Cryptoの失敗時は再設定が可能', async ({ page }) => {
+  await trackFullscreen(page);
   await page.addInitScript(() =>
     Object.defineProperty(crypto.subtle, 'generateKey', {
       value: () => Promise.reject(new Error('unsupported'))
@@ -172,6 +199,7 @@ test('Web Cryptoの失敗時は再設定が可能', async ({ page }) => {
   await page.getByRole('button', { name: 'Start game' }).click();
   await expect(page.getByRole('alert')).toContainText('secure connection');
   await expect(page.locator('[data-name="1"]')).toBeEditable();
+  expect(await page.evaluate(() => window.fullscreenCalls)).toEqual(['enter HTML', 'exit']);
 });
 
 test('WASMファイルの読込エラーからRetryで復帰する', async ({ page }) => {
@@ -224,7 +252,7 @@ async function useQuestion(page, seconds, reward) {
     VALUES (1,1,'Pick the library.','{"index":0}',?,?)`,
     [seconds, reward]
   );
-  db.run("INSERT INTO choices VALUES(1,1,'Library',0,1),(2,1,'Lab',1,0)");
+  db.run("INSERT INTO choices VALUES(1,1,'Library',0,1),(2,1,'Lab',1,0),(3,1,'Dorm',2,0),(4,1,'Gym',3,0)");
   const bytes = Buffer.from(db.export());
   db.close();
   await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ body: bytes }));
@@ -275,6 +303,70 @@ test('The full-viewport quiz expires and returns without points', async ({ page 
   await page.getByRole('button', { name: 'Back to board' }).click();
   await expect(page.locator('[data-player="1"] .gauge')).toHaveAttribute('aria-valuenow', '0');
 });
+test('Fullscreen starts with a valid game and persists across a quiz until confirmed stop', async ({
+  page
+}) => {
+  await trackFullscreen(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await useQuestion(page, 0, 2);
+  await setup(page, 3);
+  const name = page.locator('[data-name="1"]');
+  const start = page.getByRole('button', { name: 'Start game' });
+  await name.fill('');
+  await start.click();
+  await expect(page.getByRole('alert')).toContainText('name');
+  expect(await page.evaluate(() => window.fullscreenCalls)).toEqual([]);
+  await name.fill('Player 1');
+  await start.click();
+  await expect(page.locator('.game-board')).toBeVisible();
+  expect(await page.evaluate(() => window.fullscreenCalls)).toEqual(['enter HTML']);
+  await page.locator('.q-knob').last().press('Enter');
+  await page.getByRole('button', { name: 'Show question' }).click();
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await expect(page.locator('.time-track')).toHaveCount(0);
+  await page.getByRole('button', { name: 'B Lab' }).click();
+  await expect(page.getByRole('heading', { name: 'Incorrect' })).toBeVisible();
+  await expect(page.locator('.submitted-answer')).toContainText('Lab');
+  await expect(page.locator('.explanation h2')).toHaveText('Library');
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await page.getByRole('button', { name: 'End game' }).click();
+  await page.getByRole('button', { name: 'Keep playing' }).click();
+  expect(await page.evaluate(() => window.fullscreenCalls)).toEqual(['enter HTML']);
+  await page.getByRole('button', { name: 'End game' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'End game' }).click();
+  await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
+  expect(await page.evaluate(() => window.fullscreenCalls)).toEqual(['enter HTML', 'exit']);
+});
+
+test('Quiz controls fit both iPad orientations and the countdown bar tracks the SQL time limit', async ({
+  page
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await useQuestion(page, 12, 4);
+  await board(page, 6);
+  await page.locator('.q-knob').last().press('Enter');
+  await page.clock.install();
+  await page.getByRole('button', { name: 'Show question' }).click();
+  for (const [width, height] of [
+    [1180, 820],
+    [820, 1180],
+    [390, 844],
+    [844, 390]
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.getByRole('heading', { name: 'Pick the library.' })).toBeInViewport({ ratio: 1 });
+    for (const answer of await page.locator('.answers button').all()) {
+      await expect(answer).toBeInViewport({ ratio: 1 });
+    }
+  }
+  await page.clock.fastForward(8000);
+  await expect(page.locator('.countdown')).toHaveClass(/last-seconds/);
+  const ratio = await page
+    .locator('.time-track i')
+    .evaluate((el) => new DOMMatrix(getComputedStyle(el).transform).a);
+  expect(ratio).toBeGreaterThan(0);
+  expect(ratio).toBeLessThan(0.5);
+});
 test('iPad Air touch targets fit in both orientations', async ({ page }) => {
   await board(page, 6);
   for (const [width, height] of [
@@ -309,10 +401,13 @@ test('Orientation follows the setup preview, board toggle, swipe and quiz', asyn
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await setup(page, 4);
   const orient = page.getByRole('button', { name: 'Face near side' });
+  await expect(orient).toHaveText('');
+  await expect(orient.locator('svg')).toBeVisible();
   await orient.click();
   await expect(page.locator('.preview-seat.reverse')).toHaveCount(0);
   await page.getByRole('button', { name: 'Start game', exact: true }).click();
   await expect(orient).toHaveAttribute('aria-pressed', 'true');
+  await expect(orient).toHaveText('');
   await expect(page.locator('.player-panel.reverse')).toHaveCount(0);
   const panel = page.locator('[data-player="1"]');
   await panel.locator('.plus').click();
@@ -335,6 +430,8 @@ test('Ending a game can be cancelled or confirmed from the board center', async 
   await board(page, 4);
   const boardEnd = page.locator('.board-tools').getByRole('button', { name: 'End game' });
   const dialog = page.getByRole('dialog', { name: 'End this game?' });
+  await expect(boardEnd).toHaveText('');
+  await expect(boardEnd.locator('svg')).toBeVisible();
   await page.locator('[data-player="2"] .plus').click();
   await boardEnd.click();
   await dialog.getByRole('button', { name: 'Keep playing' }).click();

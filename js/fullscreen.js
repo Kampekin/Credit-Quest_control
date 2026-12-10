@@ -1,10 +1,11 @@
-// The viewport-sized quiz also works when the browser declines native fullscreen.
+// Track only fullscreen requested by this game. The board also works in a normal tab.
 let pending = null;
 let target = null;
 const current = () => document.fullscreenElement ?? document.webkitFullscreenElement;
 
-export function enterQuizFullscreen(element) {
+export function enterGameFullscreen() {
   if (current() || pending) return;
+  const element = document.documentElement;
   const request = element.requestFullscreen ?? element.webkitRequestFullscreen;
   if (!request) return;
   target = element;
@@ -15,7 +16,7 @@ export function enterQuizFullscreen(element) {
   }
 }
 
-export async function leaveQuizFullscreen() {
+export async function leaveGameFullscreen() {
   const element = target;
   const request = pending;
   target = null;

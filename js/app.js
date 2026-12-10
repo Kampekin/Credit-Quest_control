@@ -1,18 +1,17 @@
 import { RULES } from './config.js';
-import { makeDraft, exchange, isReversed } from './player.js';
+import { makeDraft, exchange, isReversed, validatePlayers } from './player.js';
 import { newState, createSession, discard, finishSession } from './state.js';
 import { adjustPoints, recordGoal } from './game.js';
 import { database } from './database.js';
 import { beginQuiz, drawGenres, selectQuestion, startQuestionClock, submitAnswer } from './quiz.js';
 import { reelRows, spinReel } from './roulette.js';
-import { enterQuizFullscreen, leaveQuizFullscreen } from './fullscreen.js';
+import { enterGameFullscreen, leaveGameFullscreen } from './fullscreen.js';
 import { bindSwipe } from './swipe.js';
 import { flipToQuiz } from './motion.js';
 import * as ui from './ui.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
-const helpDialog = document.querySelector('#help');
 const stopDialog = document.querySelector('#stop-dialog');
 let state = newState();
 let epoch = 0;
@@ -38,8 +37,7 @@ function cancelWork() {
 }
 function goHome() {
   cancelWork();
-  void leaveQuizFullscreen();
-  helpDialog.close();
+  void leaveGameFullscreen();
   stopDialog.close();
   discard(state);
   state = newState();
@@ -98,7 +96,7 @@ async function spin() {
     const winner = genres[index];
     const { rows, stop } = reelRows(genres, index);
     const inner = `<h1>Category draw</h1><div class="reel-window" aria-hidden="true">
-      <div class="reel-track">${rows.map((g) => '<div class="reel-row">' + ui.escapeText(g.name) + '</div>').join('')}</div>
+      <div class="reel-track">${rows.map((g) => '<div class="reel-row">' + ui.genreLabel(g) + '</div>').join('')}</div>
       <div class="reel-marker"></div></div><span class="sr-only spin-status" role="status">Drawing category</span>
       <button class="primary" data-act="question" disabled>Show question</button>`;
     if (!(await quizView(inner))) return;
@@ -130,11 +128,12 @@ async function launchQuiz(id, panel) {
   if (!beginQuiz(state, id)) return;
   const stamp = ++epoch;
   message();
-  enterQuizFullscreen(app);
   await flipToQuiz(app, panel);
   if (stamp === epoch) await spin();
 }
 async function start() {
+  validatePlayers(state.draft);
+  enterGameFullscreen();
   state.busy = true;
   const stamp = ++epoch;
   const form = app.querySelector('.setup-layout');
@@ -148,6 +147,9 @@ async function start() {
     discard(state);
     state = next;
     await renderBoard();
+  } catch (error) {
+    if (stamp === epoch) void leaveGameFullscreen();
+    throw error;
   } finally {
     form.inert = false;
     state.busy = false;
@@ -169,6 +171,7 @@ async function goal(id, slot) {
       discard(active);
       return;
     }
+    void leaveGameFullscreen();
     render();
     enterScreen();
   } finally {
@@ -179,11 +182,6 @@ async function handleClick(event) {
   const button = event.target.closest('button');
   if (!button || button.disabled || state.busy) return;
   const { act, count, point, answer } = button.dataset;
-  if (act === 'help') {
-    helpDialog.innerHTML = ui.help();
-    helpDialog.showModal();
-    return;
-  }
   message();
   if (act === 'home') {
     goHome();
@@ -257,7 +255,6 @@ async function returnToBoard() {
   if (state.screen !== 'feedback' && !(state.screen === 'roulette' && rouletteError)) return;
   const reward = state.quiz;
   cancelWork();
-  void leaveQuizFullscreen();
   state.quiz = null;
   state.screen = 'board';
   await renderBoard(reward);
@@ -265,7 +262,7 @@ async function returnToBoard() {
 async function resolveAnswer(value) {
   if (!submitAnswer(state, value)) return;
   clearTimeout(timer);
-  if (await quizView(ui.feedback(state.quiz))) {
+  if (await quizView(ui.feedback(state.quiz, state.history.at(-1).value))) {
     state.quiz.returnAt = Date.now() + RULES.feedbackDuration;
     refreshClock();
   }
@@ -288,6 +285,10 @@ function refreshClock() {
     const countdown = app.querySelector('.countdown');
     countdown.querySelector('b').textContent = seconds;
     countdown.classList.toggle('last-seconds', seconds <= 5);
+    const track = app.querySelector('.time-track');
+    track.firstElementChild.style.transform =
+      'scaleX(' + remaining / (state.quiz.question.timeLimitSeconds * 1000) + ')';
+    track.classList.toggle('last-seconds', seconds <= 5);
   }
   timer = setTimeout(refreshClock, remaining - (seconds - 1) * 1000);
 }
@@ -319,9 +320,6 @@ app.addEventListener('change', (event) => {
     render();
     app.querySelector('[data-' + key + '="' + (key === 'id' ? value : id) + '"]').focus();
   }
-});
-helpDialog.addEventListener('click', (event) => {
-  if (event.target.closest('[data-act="close-help"]') || event.target === helpDialog) helpDialog.close();
 });
 stopDialog.addEventListener('close', () => {
   if (stopDialog.returnValue === 'end' && state.screen === 'board') {
