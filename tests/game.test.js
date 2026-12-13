@@ -189,6 +189,26 @@ test('終了時の集計は所持数と利用回数を区別し、実際の得�
   discard(s);
   assert.deepEqual(s, newState());
 });
+test('途中終了ではFinish順にだけ順位を付け、残りは得点順で集計する', async () => {
+  const s = await createSession(makeDraft(5));
+  for (const id of [4, 2]) {
+    adjustPoints(s, id, 124);
+    assert.equal(recordGoal(s, id), false);
+  }
+  adjustPoints(s, 3, 124);
+  adjustPoints(s, 5, 26);
+  collectPaper(s, 5);
+  beginAiDraw(s, 5, () => 0.25);
+  s.screen = 'board';
+  await finishSession(s);
+  assert.deepEqual(s.results.map((p) => [p.id, p.rank, p.points]), [
+    [4, 1, 124], [2, 2, 124], [3, null, 124], [5, null, 26], [1, null, 0]
+  ]);
+  const player = s.results.find((p) => p.id === 5);
+  assert.deepEqual([player.aiDraws, player.aiWins, player.papersCollected], [1, 1, 1]);
+  assert.equal(s.vault, null);
+  assert.deepEqual(s.players, []);
+});
 test('AES-GCMは同名でも異なるIVを使い、鍵破棄・暗号化失敗を扱う', async () => {
   const vault = await createVault();
   const a = await vault.seal('テスト名');

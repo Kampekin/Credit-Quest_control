@@ -9,7 +9,7 @@ import {
 import { reelRows, spinReel } from './roulette.js';
 import { enterGameFullscreen, leaveGameFullscreen } from './fullscreen.js';
 import { bindSwipe } from './swipe.js';
-import { flipToQuiz } from './motion.js';
+import { flipToQuiz, showEventGain } from './motion.js';
 import * as ui from './ui.js';
 
 const app = document.querySelector('#app');
@@ -69,14 +69,13 @@ async function renderBoard(reward = null) {
   for (const slot of app.querySelectorAll('.seat-slot')) {
     const player = state.players.find((p) => p.id === Number(slot.dataset.player));
     ui.updatePanel(slot, player, state.finishOrder, reward?.playerId === player.id ? reward.awarded : 0);
+    if (reward?.playerId === player.id && reward.exempt) showEventGain(slot.querySelector('.ai-count'));
     const reversed = isReversed(player, state.faceNear);
     bindSwipe(slot.querySelector('.paper-track'), reversed, () => {
       if (!collectPaper(state, player.id)) return;
       const count = slot.querySelector('.paper-count');
       count.textContent = player.pastPapers;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        count.animate([{ transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 240);
-      }
+      showEventGain(count);
     });
     bindSwipe(slot.querySelector('.ai-track'), reversed, () => run(() => launchAiDraw(player.id)));
     bindSwipe(slot.querySelector('.swipe-track'), reversed, () =>
@@ -84,7 +83,7 @@ async function renderBoard(reward = null) {
     );
   }
   enterScreen();
-  if (reward?.awarded > 0) {
+  if (reward?.awarded > 0 || reward?.exempt) {
     app.querySelector('[data-player="' + reward.playerId + '"]').scrollIntoView({ block: 'nearest' });
   }
 }
@@ -193,7 +192,9 @@ async function goal(id, slot) {
     state.players.find((p) => p.id === id),
     state.finishOrder
   );
-  if (!ended) return;
+  if (ended) await showResults();
+}
+async function showResults() {
   state.busy = true;
   const active = state;
   try {
@@ -244,6 +245,9 @@ async function handleClick(event) {
     return;
   }
   if (act === 'stop' && state.screen === 'board') {
+    stopDialog.querySelector('#stop-description').textContent = state.finishOrder.length
+      ? 'Results will include all players.'
+      : 'Players and scores will be cleared.';
     stopDialog.returnValue = '';
     stopDialog.showModal();
     return;
@@ -366,7 +370,9 @@ app.addEventListener('change', (event) => {
   }
 });
 stopDialog.addEventListener('close', () => {
-  if (stopDialog.returnValue === 'end' && state.screen === 'board') {
+  if (stopDialog.returnValue !== 'end' || state.screen !== 'board' || state.busy) return;
+  if (state.finishOrder.length) run(showResults);
+  else {
     goHome();
     enterScreen();
   }

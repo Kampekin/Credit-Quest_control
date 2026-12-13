@@ -58,11 +58,13 @@ export async function createSession(draft, faceNear = false) {
   }
 }
 export async function finishSession(state) {
+  const finishers = state.finishOrder.map((id) => state.players.find((p) => p.id === id));
+  const unfinished = state.players.filter((p) => !p.finished).sort((a, b) => b.points - a.points);
   const results = await Promise.all(
-    state.finishOrder.map(async (id) => {
-      const player = state.players.find((p) => p.id === id);
+    [...finishers, ...unfinished].map(async (player, index) => {
       return {
-        id,
+        id: player.id,
+        rank: player.finished ? index + 1 : null,
         color: player.color,
         points: player.points,
         scoreHistory: player.scoreHistory,

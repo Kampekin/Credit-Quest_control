@@ -61,6 +61,35 @@ export function showPointGain(gauge, amount, quizReward = false) {
   );
 }
 
+// Animate inside the slider so the effect follows the player's seat orientation.
+export function showEventGain(count) {
+  const badge = count.nextElementSibling;
+  for (const node of [count, badge]) {
+    for (const animation of node.getAnimations()) animation.cancel();
+  }
+  if (reduceMotion()) {
+    badge.animate([{ opacity: 1 }, { opacity: 1 }], 850);
+    return;
+  }
+  count.animate(
+    [
+      { transform: 'scale(1)', boxShadow: '0 0 0 0 var(--ring)' },
+      { transform: 'scale(1.16)', boxShadow: '0 0 0 3px var(--ring)', offset: 0.28 },
+      { transform: 'scale(1)', boxShadow: '0 0 0 9px transparent' }
+    ],
+    { duration: 560, easing: 'ease-out' }
+  );
+  badge.animate(
+    [
+      { opacity: 0, transform: 'translateY(54%) scale(.6)' },
+      { opacity: 1, transform: 'translateY(0) scale(1.08)', offset: 0.2 },
+      { opacity: 1, transform: 'translateY(-15%) scale(1)', offset: 0.7 },
+      { opacity: 0, transform: 'translateY(-58%) scale(.95)' }
+    ],
+    1050
+  );
+}
+
 // Keep the original panel as the front face until its back covers the viewport.
 export async function flipToQuiz(app, panel) {
   const rect = panel.getBoundingClientRect();

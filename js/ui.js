@@ -76,12 +76,14 @@ function eventControls(player) {
           <button class="paper-knob" title="Past paper" aria-label="Collect a past paper for player ${id}">${icon('document')}</button>
         </div>
         <output class="event-count paper-count" aria-label="Past papers for player ${id}">${pastPapers}</output>
+        <b class="event-gain" aria-hidden="true">+1</b>
       </div>
       <div class="event-slider">
         <div class="event-track ai-track" data-axis="y">
           <button class="ai-knob" title="AI draw" aria-label="AI draw for player ${id}">AI</button>
         </div>
         <output class="event-count ai-count" aria-label="Test exemptions for player ${id}">${exemptions}</output>
+        <b class="event-gain" aria-hidden="true">+1</b>
       </div>
     </div>
     <div class="swipe-track${exempt ? ' exempt' : ''}">
@@ -248,13 +250,15 @@ function pointChart(players) {
   ).join('');
   const lines = players.map((p) => {
     const [[, start], ...updates] = p.scoreHistory;
-    const path = `M0 ${y(start)}` + updates.map(([step, points]) => `H${x(step)}V${y(points)}`).join('');
+    let path = `M0 ${y(start)}` + updates.map(([step, points]) => `H${x(step)}V${y(points)}`).join('');
     const [last, score] = p.scoreHistory.at(-1);
+    const end = p.rank ? x(last) : 100;
+    if (!p.rank) path += 'H100';
     return `<div class="score-series color-${p.color}" data-line="${p.id}">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path d="${path}" vector-effect="non-scaling-stroke" />
       </svg>
-      <i style="left:${x(last)}%;top:${y(score)}%"></i>
+      <i style="left:${end}%;top:${y(score)}%"></i>
     </div>`;
   }).join('');
   return `<section class="point-chart surface" aria-labelledby="points-title">
@@ -290,8 +294,8 @@ export function results(players) {
         <div class="event-totals"><b>Past papers</b><span>Used</span></div>
         <span>Points</span>
       </div>
-      <ol class="rank-list">${players.map((p, i) => `<li class="color-${p.color}">
-        <div class="rank-player"><b>#${i + 1}</b><i>P${p.id}</i><span>${e(p.name)}</span></div>
+      <ol class="rank-list">${players.map((p) => `<li class="color-${p.color}">
+        <div class="rank-player">${p.rank ? `<b>#${p.rank}</b>` : '<b class="unfinished" title="Did not finish">DNF</b>'}<i>P${p.id}</i><span>${e(p.name)}</span></div>
         ${eventCounts('AI draws', p.aiDraws, max, p.skips, p.aiWins)}
         ${eventCounts('Past papers', p.papersCollected, max, p.papersUsed)}
         <strong>${p.points} pts</strong>

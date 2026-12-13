@@ -331,6 +331,39 @@ test('過去問は座席に合わせて縦スワイプで貯め、Qの出題で1
   }
   await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '6');
 });
+test('過去問とAI免除の獲得演出は本人の残数だけに表示する', async ({ page }) => {
+  await board(page, 4);
+  const far = page.locator('[data-player="1"]');
+  const near = page.locator('[data-player="3"]');
+  await drag(page, far.locator('.paper-knob'), 0, -90);
+  const animated = () => page.locator('.event-gain').evaluateAll((badges) =>
+    badges.filter((b) => b.getAnimations().length).map((b) => b.closest('.seat-slot').dataset.player)
+  );
+  expect(await animated()).toEqual(['1']);
+  await expect(far.locator('.paper-count + .event-gain')).toHaveText('+1');
+  await expect(far.locator('.paper-count')).toHaveText('1');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => { Math.random = () => 0.25; });
+  await near.locator('.ai-knob').press('Enter');
+  await expect(page.locator('.ai-mark')).toHaveCSS('background-image', 'none');
+  await expect(page.locator('.quiz-stage')).toHaveCSS('background-image', 'none');
+  await page.locator('[data-act="return"]').click();
+  await expect(near.locator('.ai-count + .event-gain')).toHaveCSS('opacity', '1');
+  expect(await animated()).toEqual(['3']);
+  await expect(near.locator('.ai-count + .event-gain')).toHaveCSS('opacity', '0');
+  await page.evaluate(() => { Math.random = () => 0.75; });
+  await near.locator('.ai-knob').press('Enter');
+  await page.locator('[data-act="return"]').click();
+  await expect(near.locator('.ai-count')).toHaveText('1');
+  expect(await animated()).toEqual([]);
+  await far.locator('.q-knob').press('Enter');
+  await expect(page.locator('.reel-window')).toBeVisible();
+  await expect(page.locator('.quiz-stage')).toHaveCSS('background-image', 'none');
+  const shading = await page.locator('.reel-window').evaluate((el) =>
+    ['::before', '::after'].map((part) => getComputedStyle(el, part).backgroundImage)
+  );
+  expect(shading).toEqual(['none', 'none']);
+});
 test('AI抽選の免除は次のQで1回使い、落選時はRetakeZoneへ案内する', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await useQuestion(page, 0, 2);
@@ -607,6 +640,37 @@ test('Ending a game can be cancelled or confirmed from the board center', async 
   await expect(page.locator('[data-player="2"] .gauge')).toHaveAttribute('aria-valuenow', '0');
 });
 
+test('1人がFinishしてから途中終了すると全員の結果を表示する', async ({ page }) => {
+  await trackFullscreen(page);
+  await board(page, 3);
+  const winner = page.locator('[data-player="2"]');
+  const stop = page.locator('.board-tools .stop-game');
+  const dialog = page.getByRole('dialog');
+  await winner.locator('.plus').evaluate((button) => {
+    for (let i = 0; i < 62; i++) button.click();
+  });
+  await stop.click();
+  await expect(dialog).toContainText('Players and scores will be cleared.');
+  await dialog.getByRole('button', { name: 'Keep playing' }).click();
+  await winner.locator('.goal-button').click();
+  await stop.click();
+  await expect(dialog).toContainText('Results will include all players.');
+  await dialog.getByRole('button', { name: 'Keep playing' }).click();
+  await expect(page.locator('.results')).toHaveCount(0);
+  await page.locator('[data-player="3"] .plus').click();
+  await page.locator('[data-player="3"] .paper-knob').press('Enter');
+  await stop.click();
+  await dialog.getByRole('button', { name: 'End game' }).click();
+  await expect(page.locator('.rank-player b')).toHaveText(['#1', 'DNF', 'DNF']);
+  await expect(page.locator('.rank-player i')).toHaveText(['P2', 'P3', 'P1']);
+  await expect(page.locator('.rank-list strong')).toHaveText(['124 pts', '2 pts', '0 pts']);
+  await expect(page.locator('.rank-list li').nth(1).locator('.event-totals b')).toHaveText(['0', '1']);
+  await expect(page.locator('.score-series path')).toHaveCount(3);
+  await expect(page.locator('[data-line="1"] path')).toHaveAttribute('d', /H100$/);
+  expect(await page.evaluate(() => window.fullscreenCalls)).toEqual(['enter HTML', 'exit']);
+  await page.getByRole('button', { name: 'Home' }).click();
+  await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
+});
 test('The selected card flips in place, then the back expands to the viewport', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await useQuestion(page, 0, 7);
