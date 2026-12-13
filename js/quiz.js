@@ -1,4 +1,4 @@
-import { RULES } from './config.js';
+import { changeScore } from './game.js';
 
 export const formats = {
   choice: {
@@ -16,13 +16,19 @@ export function collectPaper(state, id) {
   const player = activePlayer(state, id);
   if (!player) return false;
   player.pastPapers++;
+  player.papersCollected++;
   return true;
 }
 export function beginAiDraw(state, id, random = Math.random) {
   const player = activePlayer(state, id);
-  if (!player || player.exempt) return false;
-  player.exempt = random() < 0.5;
-  state.quiz = { playerId: id, exempt: player.exempt };
+  if (!player) return false;
+  const exempt = random() < 0.5;
+  player.aiDraws++;
+  if (exempt) {
+    player.aiWins++;
+    player.exemptions++;
+  }
+  state.quiz = { playerId: id, exempt };
   state.screen = 'ai-draw';
   return true;
 }
@@ -30,8 +36,12 @@ export function beginQuiz(state, id) {
   const player = activePlayer(state, id);
   if (!player) return false;
   state.quiz = { playerId: id };
-  state.screen = player.exempt ? 'feedback' : 'roulette';
-  player.exempt = false;
+  if (player.exemptions > 0) {
+    player.exemptions--;
+    state.screen = 'feedback';
+  } else {
+    state.screen = 'roulette';
+  }
   return true;
 }
 // Exclude previously seen questions across the whole game before choosing a genre.
@@ -77,9 +87,9 @@ export function submitAnswer(state, value, now = Date.now()) {
   const correct = !timedOut && format.judge(question, value);
   const player = state.players.find((p) => p.id === playerId);
   const scoreBefore = player.points;
-  const scoreAfter = Math.min(RULES.maxPoints, scoreBefore + (correct ? question.correctPoints : 0));
+  if (correct) changeScore(state, player, question.correctPoints);
+  const scoreAfter = player.points;
   const awarded = scoreAfter - scoreBefore;
-  player.points = scoreAfter;
   state.history.push({
     playerId,
     questionId: question.id,

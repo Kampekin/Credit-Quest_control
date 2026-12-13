@@ -66,22 +66,26 @@ export function setup(players, faceNear) {
   );
 }
 function eventControls(player) {
-  const { id, pastPapers, exempt } = player;
+  const { id, pastPapers, exemptions } = player;
+  const exempt = exemptions > 0;
   return `<div class="panel-controls" role="group" aria-label="Events for player ${id}">
     <div class="events-title">Events</div>
     <div class="event-sliders">
-      <div class="paper-slider">
-        <div class="event-track" data-axis="y">
-          <button class="paper-knob" title="Swipe down to collect a past paper" aria-label="Collect a past paper for player ${id}">${icon('document')}</button>
+      <div class="event-slider">
+        <div class="event-track paper-track" data-axis="y">
+          <button class="paper-knob" title="Past paper" aria-label="Collect a past paper for player ${id}">${icon('document')}</button>
         </div>
-        <output class="paper-count" aria-label="Past papers for player ${id}">${pastPapers}</output>
+        <output class="event-count paper-count" aria-label="Past papers for player ${id}">${pastPapers}</output>
       </div>
-      <div class="event-track ai-track" data-axis="y">
-        <button class="ai-knob" title="${exempt ? 'Exemption ready' : 'Swipe down for a 50/50 draw'}" aria-label="AI draw for player ${id}">AI</button>
+      <div class="event-slider">
+        <div class="event-track ai-track" data-axis="y">
+          <button class="ai-knob" title="AI draw" aria-label="AI draw for player ${id}">AI</button>
+        </div>
+        <output class="event-count ai-count" aria-label="Test exemptions for player ${id}">${exemptions}</output>
       </div>
     </div>
     <div class="swipe-track${exempt ? ' exempt' : ''}">
-      <button class="q-knob" title="Swipe right or press Enter" aria-label="${exempt ? 'Use test exemption' : 'Start quiz'} for player ${id}">Q</button>
+      <button class="q-knob" aria-label="${exempt ? 'Use test exemption' : 'Start quiz'} for player ${id}">Q</button>
       ${exempt ? '<span class="skip-label">Skip</span>' : ''}
     </div>
   </div>`;
@@ -141,7 +145,7 @@ export function updatePanel(slot, player, order, gain = 0) {
   slot.querySelector('.minus').disabled = player.finished || player.points <= 0;
   slot.querySelector('.q-knob').disabled = player.finished;
   slot.querySelector('.paper-knob').disabled = player.finished;
-  slot.querySelector('.ai-knob').disabled = player.finished || player.exempt;
+  slot.querySelector('.ai-knob').disabled = player.finished;
   const goal = slot.querySelector('.goal-button');
   goal.hidden = player.points < RULES.maxPoints;
   goal.disabled = player.finished;
@@ -173,7 +177,7 @@ export const answerViews = {
           .options(question)
           .map(
             (choice, i) => choice.value === removedChoice
-              ? `<div class="removed-choice">${icon('document')}<span>Past paper used<strong>1 option removed</strong></span></div>`
+              ? `<div class="removed-choice">${icon('document')}1 option removed</div>`
               : `<button data-answer="${choice.value}"><span class="answer-key">${String.fromCharCode(65 + i)}</span><span>${e(choice.label)}</span></button>`
           )
           .join('') +
@@ -196,7 +200,6 @@ const retakePrompt = `<div class="retake-prompt">${icon('pin')}<strong>Go to Ret
 export function aiDraw(rows) {
   return `<div class="ai-draw">
     <h1><span class="ai-mark">AI</span> draw</h1>
-    <p role="status">50% test exemption · 50% retake</p>
     <div class="reel-window" aria-hidden="true"><div class="reel-track">
       ${rows.map((exempt) => `<div class="reel-row">${exempt ? icon('cap') + 'Exemption' : icon('pin') + 'Retake'}</div>`).join('')}
     </div><div class="reel-marker"></div></div>
@@ -207,14 +210,14 @@ export function aiResult(exempt) {
     <header class="result-heading ${exempt ? 'correct' : 'incorrect'}">
       <span class="judgment">${icon(exempt ? 'cap' : 'rotate')}</span>
       <h1>${exempt ? 'Test exemption' : 'Retake'}</h1>
+      ${exempt ? '<span class="earned">+1</span>' : ''}
     </header>
-    ${exempt ? '<p>Swipe Q to skip your next test.</p>' : retakePrompt}
+    ${exempt ? '' : retakePrompt}
   </section>${backToBoard}`;
 }
 export function skippedTest() {
   return `<section class="result-card event-result">
     <header class="result-heading correct"><span class="judgment">${icon('check')}</span><h1>Test skipped</h1></header>
-    <p>Exemption used. Your score and past papers stay the same.</p>
   </section>${backToBoard}`;
 }
 export function feedback(quiz, value) {
@@ -235,11 +238,64 @@ export function feedback(quiz, value) {
     <div class="quiz-score"><span>Score</span><strong>${quiz.awarded ? quiz.scoreBefore + ' → ' : ''}${quiz.scoreAfter} pts</strong></div></section>
     ${backToBoard}`;
 }
+function pointChart(players) {
+  const changes = Math.max(1, ...players.map((p) => p.scoreHistory.at(-1)[0]));
+  const x = (step) => (100 * step) / changes;
+  const y = (points) => 100 * (1 - points / RULES.maxPoints);
+  const ticks = Array.from({ length: 5 }, (_, i) => i / 4);
+  const legend = players.map((p) =>
+    `<button class="color-${p.color}" data-series="${p.id}" aria-pressed="false" aria-label="Highlight P${p.id} ${e(p.name)}"><i></i>P${p.id}</button>`
+  ).join('');
+  const lines = players.map((p) => {
+    const [[, start], ...updates] = p.scoreHistory;
+    const path = `M0 ${y(start)}` + updates.map(([step, points]) => `H${x(step)}V${y(points)}`).join('');
+    const [last, score] = p.scoreHistory.at(-1);
+    return `<div class="score-series color-${p.color}" data-line="${p.id}">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path d="${path}" vector-effect="non-scaling-stroke" />
+      </svg>
+      <i style="left:${x(last)}%;top:${y(score)}%"></i>
+    </div>`;
+  }).join('');
+  return `<section class="point-chart surface" aria-labelledby="points-title">
+    <div class="chart-heading"><h2 id="points-title">Points</h2>
+      <div class="chart-legend" role="group" aria-label="Highlight player">${legend}</div>
+    </div>
+    <div class="score-plot" role="img" aria-label="Points over ${changes} score changes">
+      ${ticks.map((t) => `<div class="grid-line" style="bottom:${t * 100}%"><span>${Math.round(RULES.maxPoints * t)}</span></div>`).join('')}
+      ${lines}
+      ${[...new Set(ticks.map((t) => Math.round(changes * t)))].map((step) => `<span class="score-tick" style="left:${x(step)}%">${step}</span>`).join('')}
+    </div>
+    <div class="axis-label">Score changes</div>
+  </section>`;
+}
+function eventCounts(label, total, max, used, wins) {
+  return `<div class="event-totals">
+    <span class="event-label">${label} </span>
+    <div class="event-bar"><i style="width:${100 * total / max}%"></i></div>
+    <b>${total}</b>
+    ${wins == null ? '' : `<span>${wins}<small> won</small></span>`}
+    <span>${used}<small> used</small></span>
+  </div>`;
+}
 export function results(players) {
-  return (
-    header() +
-    `<main class="results surface"><div class="judgment correct">${icon('trophy')}</div><h1>Final standings</h1>
-  <ol class="rank-list">${players.map((p, i) => `<li class="color-${p.color}"><b>#${i + 1}</b><i></i><span>${e(p.name)}</span><strong>${p.points} pts</strong></li>`).join('')}</ol>
-  ${nextButton('home', 'Home')}</main>`
-  );
+  const max = Math.max(1, ...players.flatMap((p) => [p.aiDraws, p.papersCollected]));
+  return `<main class="results wrap">
+    <div class="results-heading"><h1>${icon('trophy')}Final standings</h1>${act('home', icon('back') + 'Home', 'secondary')}</div>
+    ${pointChart(players)}
+    <section class="standings surface" aria-label="Player results">
+      <div class="rank-columns" aria-hidden="true">
+        <span>Player</span>
+        <div class="event-totals"><b>AI draws</b><span>Won</span><span>Used</span></div>
+        <div class="event-totals"><b>Past papers</b><span>Used</span></div>
+        <span>Points</span>
+      </div>
+      <ol class="rank-list">${players.map((p, i) => `<li class="color-${p.color}">
+        <div class="rank-player"><b>#${i + 1}</b><i>P${p.id}</i><span>${e(p.name)}</span></div>
+        ${eventCounts('AI draws', p.aiDraws, max, p.skips, p.aiWins)}
+        ${eventCounts('Past papers', p.papersCollected, max, p.papersUsed)}
+        <strong>${p.points} pts</strong>
+      </li>`).join('')}</ol>
+    </section>
+  </main>`;
 }

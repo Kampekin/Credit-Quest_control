@@ -102,29 +102,42 @@ test('過去問は本人の出題時だけ1枚使い、正解を残して誤答�
     assert.equal(player.pastPapers, 2 - index);
   }
   assert.equal(player.points, 6);
+  assert.equal(player.papersCollected, 3);
+  assert.deepEqual(player.scoreHistory, [[0, 0], [1, 2], [2, 4], [3, 6]]);
   assert.equal(question.choices.length, 4);
 });
-test('AIの抽選は1/2で分岐し、免除は本人の次のQだけに適用する', async () => {
+test('AI免除は貯められ、落選しても残り、本人のQで1回ずつ消費する', async () => {
   const s = await createSession(makeDraft(3));
   const player = s.players[0];
   collectPaper(s, 1);
   assert.ok(beginAiDraw(s, 1, () => 0.499999));
   assert.equal(s.screen, 'ai-draw');
-  assert.equal(player.exempt, true);
+  assert.equal(player.exemptions, 1);
   assert.equal(beginAiDraw(s, 2), false);
   assert.equal(beginQuiz(s, 1), false);
   s.screen = 'board';
-  assert.equal(beginAiDraw(s, 1), false);
+  assert.ok(beginAiDraw(s, 1, () => 0));
+  assert.equal(player.exemptions, 2);
+  s.screen = 'board';
+  assert.ok(beginAiDraw(s, 1, () => 0.5));
+  assert.equal(s.quiz.exempt, false);
+  assert.equal(player.exemptions, 2);
+  assert.equal(player.aiDraws, 3);
+  assert.equal(player.aiWins, 2);
+  s.screen = 'board';
   assert.ok(beginAiDraw(s, 2, () => 0.5));
-  assert.equal(s.players[1].exempt, false);
+  assert.equal(s.players[1].exemptions, 0);
   s.screen = 'board';
   beginQuiz(s, 2);
   assert.equal(s.screen, 'roulette');
-  assert.equal(player.exempt, true);
-  s.screen = 'board';
-  beginQuiz(s, 1);
-  assert.equal(s.screen, 'feedback');
-  assert.equal(player.exempt, false);
+  assert.equal(player.exemptions, 2);
+  for (const left of [1, 0]) {
+    s.screen = 'board';
+    assert.ok(beginQuiz(s, 1));
+    assert.equal(s.screen, 'feedback');
+    assert.equal(beginQuiz(s, 1), false);
+    assert.equal(player.exemptions, left);
+  }
   assert.equal(player.pastPapers, 1);
   assert.equal(player.points, 0);
   assert.equal(s.used.size, 0);
@@ -136,6 +149,45 @@ test('AIの抽選は1/2で分岐し、免除は本人の次のQだけに適用�
   player.finished = true;
   assert.equal(beginAiDraw(s, 1), false);
   assert.equal(collectPaper(s, 1), false);
+});
+test('終了時の集計は所持数と利用回数を区別し、実際の得点変化を全員共通の順序で残す', async () => {
+  const s = await createSession(makeDraft(3));
+  adjustPoints(s, 1, -2);
+  adjustPoints(s, 1, 2);
+  adjustPoints(s, 2, 2);
+  adjustPoints(s, 1, -2);
+  collectPaper(s, 1);
+  collectPaper(s, 1);
+  for (const roll of [0.2, 0.6, 0.3]) {
+    beginAiDraw(s, 1, () => roll);
+    s.screen = 'board';
+  }
+  beginQuiz(s, 1);
+  s.screen = 'board';
+  beginQuiz(s, 2);
+  selectQuestion(s, { candidates: [{ id: 7 }], genres: [{}], index: 0 }, {
+    question: () => ({
+      id: 7, type: 'choice', answer: { index: 0 }, correctPoints: 5,
+      choices: [{ position: 0 }, { position: 1 }]
+    })
+  });
+  submitAnswer(s, 0);
+  s.screen = 'board';
+  assert.deepEqual(s.results, []);
+  for (const id of [2, 1, 3]) {
+    adjustPoints(s, id, 124);
+    adjustPoints(s, id, 2);
+    recordGoal(s, id);
+  }
+  await finishSession(s);
+  const [second, first] = s.results;
+  assert.deepEqual(first.scoreHistory, [[0, 0], [1, 2], [3, 0], [6, 124]]);
+  assert.deepEqual(second.scoreHistory, [[0, 0], [2, 2], [4, 7], [5, 124]]);
+  assert.deepEqual([first.aiDraws, first.aiWins, first.skips], [3, 2, 1]);
+  assert.deepEqual([first.papersCollected, first.papersUsed], [2, 0]);
+  assert.equal(s.players.length, 0);
+  discard(s);
+  assert.deepEqual(s, newState());
 });
 test('AES-GCMは同名でも異なるIVを使い、鍵破棄・暗号化失敗を扱う', async () => {
   const vault = await createVault();

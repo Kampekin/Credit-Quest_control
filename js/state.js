@@ -9,6 +9,7 @@ export function newState() {
     draft: [],
     players: [],
     finishOrder: [],
+    scoreChanges: 0,
     used: new Set(),
     history: [],
     quiz: null,
@@ -40,8 +41,12 @@ export async function createSession(draft, faceNear = false) {
         seat,
         secret: await next.vault.seal(name.trim()),
         points: RULES.initialPoints,
+        scoreHistory: [[0, RULES.initialPoints]],
         pastPapers: 0,
-        exempt: false,
+        papersCollected: 0,
+        exemptions: 0,
+        aiDraws: 0,
+        aiWins: 0,
         finished: false
       });
     }
@@ -60,6 +65,12 @@ export async function finishSession(state) {
         id,
         color: player.color,
         points: player.points,
+        scoreHistory: player.scoreHistory,
+        aiDraws: player.aiDraws,
+        aiWins: player.aiWins,
+        skips: player.aiWins - player.exemptions,
+        papersCollected: player.papersCollected,
+        papersUsed: player.papersCollected - player.pastPapers,
         name: await state.vault.open(player.secret)
       };
     })

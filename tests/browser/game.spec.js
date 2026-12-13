@@ -134,10 +134,25 @@ test('空のデータベースからボードに安全に戻る', async ({ page 
 });
 test('ゴール順位を表示して名前を破棄し、リロード後はタイトルになる', async ({ page }) => {
   await trackFullscreen(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await useQuestion(page, 0, 7);
   await setup(page, 3);
   await page.locator('[data-name="2"]').fill('テスト用の名前');
   await page.getByRole('button', { name: 'Start game' }).click();
+  const winner = page.locator('[data-player="2"]');
+  await page.evaluate(() => { Math.random = () => 0.25; });
+  await winner.locator('.ai-knob').press('Enter');
+  await page.locator('[data-act="return"]').click();
+  await winner.locator('.paper-knob').press('Enter');
+  await winner.locator('.paper-knob').press('Enter');
+  await winner.locator('.q-knob').press('Enter');
+  await page.locator('[data-act="return"]').click();
+  await winner.locator('.q-knob').press('Enter');
+  await page.locator('[data-act="question"]').click();
+  await page.getByRole('button', { name: 'A Library' }).click();
+  await page.locator('[data-act="return"]').click();
   for (const id of [2, 1, 3]) {
+    await expect(page.locator('.results')).toHaveCount(0);
     const panel = page.locator('[data-player="' + id + '"]');
     await expect(panel.locator('.goal-button')).toBeHidden();
     await panel.locator('.plus').evaluate((btn) => {
@@ -152,7 +167,22 @@ test('ゴール順位を表示して名前を破棄し、リロード後はタ�
       await expect(panel.locator('.ai-knob')).toBeDisabled();
     }
   }
-  await expect(page.locator('.rank-list li').first()).toContainText('テスト用の名前');
+  const first = page.locator('.rank-list li').first();
+  await expect(first).toContainText('テスト用の名前');
+  await expect(first.locator('.event-totals b')).toHaveText(['1', '2']);
+  await expect(first.locator('.event-totals > span:last-child')).toHaveText(['1 used', '1 used']);
+  await expect(page.locator('.score-series path')).toHaveCount(3);
+  await expect(page.locator('.score-tick').last()).toHaveText('184');
+  const key = page.locator('[data-series="2"]');
+  await key.click();
+  await expect(key).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.score-series.dimmed')).toHaveCount(2);
+  await key.click();
+  await expect(page.locator('.score-series.dimmed')).toHaveCount(0);
+  for (const [width, height] of [[820, 1180], [390, 844], [1180, 820]]) {
+    await page.setViewportSize({ width, height });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
   expect(await page.evaluate(() => window.fullscreenCalls)).toEqual(['enter HTML', 'exit']);
   await page.getByRole('button', { name: 'Home' }).click();
   await expect(page.locator('body')).not.toContainText('テスト用の名前');
@@ -309,20 +339,29 @@ test('AI抽選の免除は次のQで1回使い、落選時はRetakeZoneへ案内
   const far = page.locator('[data-player="1"]');
   await near.locator('.paper-knob').press('Space');
   await page.evaluate(() => { Math.random = () => 0.25; });
-  await drag(page, near.locator('.ai-knob'), 0, 100);
-  await expect(page.locator('.ai-draw')).toContainText('50% test exemption');
-  await expect(page.getByRole('heading', { name: 'Test exemption' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back to board' }).click();
+  for (const count of [1, 2]) {
+    await drag(page, near.locator('.ai-knob'), 0, 100);
+    await expect(page.locator('.ai-draw')).toBeVisible();
+    await expect(page.locator('.ai-draw')).not.toContainText('50%');
+    await expect(page.getByRole('heading', { name: 'Test exemption' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to board' }).click();
+    await expect(near.locator('.ai-count')).toHaveText(String(count));
+    await expect(near.locator('.ai-knob')).toBeEnabled();
+  }
   await expect(near.locator('.skip-label')).toBeVisible();
-  await expect(near.locator('.ai-knob')).toBeDisabled();
+  await expect(far.locator('.ai-count')).toHaveText('0');
   await expect(far.locator('.skip-label')).toHaveCount(0);
   await page.evaluate(() => { Math.random = () => 0.75; });
   await drag(page, far.locator('.ai-knob'), 0, -100);
   await expect(page.locator('.quiz-card.reverse .retake-prompt')).toContainText('Go to RetakeZone');
   await page.getByRole('button', { name: 'Back to board' }).click();
-  await drag(page, near.locator('.q-knob'), 85, 0);
-  await expect(page.getByRole('heading', { name: 'Test skipped' })).toBeVisible();
-  await page.getByRole('button', { name: 'Back to board' }).click();
+  for (const remaining of [1, 0]) {
+    await drag(page, near.locator('.q-knob'), 85, 0);
+    await expect(page.getByRole('heading', { name: 'Test skipped' })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to board' }).click();
+    await expect(near.locator('.ai-count')).toHaveText(String(remaining));
+    await expect(near.locator('.skip-label')).toHaveCount(remaining);
+  }
   await expect(near.locator('.paper-count')).toHaveText('1');
   await expect(near.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
   await expect(near.locator('.ai-knob')).toBeEnabled();
@@ -482,8 +521,10 @@ test('半円ゲージの下に左から−2と＋2、イベントの下にQを�
     const paper = await panel.locator('.paper-knob').boundingBox();
     const ai = await panel.locator('.ai-knob').boundingBox();
     const count = await panel.locator('.paper-count').boundingBox();
+    const aiCount = await panel.locator('.ai-count').boundingBox();
     expect(ai.x).toBeGreaterThan(paper.x + paper.width);
     expect(count.y).toBeGreaterThan(paper.y + paper.height);
+    expect(aiCount.y).toBeCloseTo(count.y, 0);
     expect(swipe.y).toBeGreaterThan(count.y + count.height);
     expect(swipe.y + swipe.height).toBeLessThanOrEqual(controls.y + controls.height);
   }

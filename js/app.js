@@ -70,7 +70,7 @@ async function renderBoard(reward = null) {
     const player = state.players.find((p) => p.id === Number(slot.dataset.player));
     ui.updatePanel(slot, player, state.finishOrder, reward?.playerId === player.id ? reward.awarded : 0);
     const reversed = isReversed(player, state.faceNear);
-    bindSwipe(slot.querySelector('.paper-slider .event-track'), reversed, () => {
+    bindSwipe(slot.querySelector('.paper-track'), reversed, () => {
       if (!collectPaper(state, player.id)) return;
       const count = slot.querySelector('.paper-count');
       count.textContent = player.pastPapers;
@@ -212,8 +212,18 @@ async function goal(id, slot) {
 async function handleClick(event) {
   const button = event.target.closest('button');
   if (!button || button.disabled || state.busy) return;
-  const { act, count, point, answer } = button.dataset;
+  const { act, count, point, answer, series } = button.dataset;
   message();
+  if (series && state.screen === 'results') {
+    const highlight = button.getAttribute('aria-pressed') !== 'true';
+    for (const key of app.querySelectorAll('[data-series]')) {
+      key.setAttribute('aria-pressed', highlight && key === button);
+    }
+    for (const line of app.querySelectorAll('[data-line]')) {
+      line.classList.toggle('dimmed', highlight && line.dataset.line !== series);
+    }
+    return;
+  }
   if (act === 'home') {
     goHome();
     enterScreen();
