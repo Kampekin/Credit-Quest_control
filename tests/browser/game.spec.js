@@ -342,6 +342,11 @@ test('過去問とAI免除の獲得演出は本人の残数だけに表示する
   expect(await animated()).toEqual(['1']);
   await expect(far.locator('.paper-count + .event-gain')).toHaveText('+1');
   await expect(far.locator('.paper-count')).toHaveText('1');
+  const arrows = () => far.locator('.paper-knob').evaluate((button) =>
+    getComputedStyle(button, '::after').opacity
+  );
+  await expect.poll(arrows).toBe('0');
+  await expect.poll(arrows).toBe('1');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => { Math.random = () => 0.25; });
   await near.locator('.ai-knob').press('Enter');
@@ -349,6 +354,8 @@ test('過去問とAI免除の獲得演出は本人の残数だけに表示する
   await expect(page.locator('.quiz-stage')).toHaveCSS('background-image', 'none');
   await page.locator('[data-act="return"]').click();
   await expect(near.locator('.ai-count + .event-gain')).toHaveCSS('opacity', '1');
+  await expect(near.locator('.ai-count + .event-gain')).toHaveCSS('transform', 'none');
+  await expect(near.locator('.ai-count')).toHaveCSS('transform', 'none');
   expect(await animated()).toEqual(['3']);
   await expect(near.locator('.ai-count + .event-gain')).toHaveCSS('opacity', '0');
   await page.evaluate(() => { Math.random = () => 0.75; });

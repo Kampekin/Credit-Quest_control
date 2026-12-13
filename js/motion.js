@@ -61,33 +61,28 @@ export function showPointGain(gauge, amount, quizReward = false) {
   );
 }
 
-// Animate inside the slider so the effect follows the player's seat orientation.
+// The increment lifts farther than the total, in the player's own orientation.
 export function showEventGain(count) {
-  const badge = count.nextElementSibling;
-  for (const node of [count, badge]) {
+  const slider = count.closest('.event-slider');
+  const gain = slider.querySelector('.event-gain');
+  for (const node of [count, gain]) {
     for (const animation of node.getAnimations()) animation.cancel();
   }
-  if (reduceMotion()) {
-    badge.animate([{ opacity: 1 }, { opacity: 1 }], 850);
-    return;
+  slider.classList.add('gaining');
+  const reduced = reduceMotion();
+  if (!reduced) {
+    count.animate(
+      [{ transform: 'translateY(10%)' }, { transform: 'translateY(0)' }],
+      { duration: 360, easing: 'ease-out' }
+    );
   }
-  count.animate(
-    [
-      { transform: 'scale(1)', boxShadow: '0 0 0 0 var(--ring)' },
-      { transform: 'scale(1.16)', boxShadow: '0 0 0 3px var(--ring)', offset: 0.28 },
-      { transform: 'scale(1)', boxShadow: '0 0 0 9px transparent' }
-    ],
-    { duration: 560, easing: 'ease-out' }
-  );
-  badge.animate(
-    [
-      { opacity: 0, transform: 'translateY(54%) scale(.6)' },
-      { opacity: 1, transform: 'translateY(0) scale(1.08)', offset: 0.2 },
-      { opacity: 1, transform: 'translateY(-15%) scale(1)', offset: 0.7 },
-      { opacity: 0, transform: 'translateY(-58%) scale(.95)' }
-    ],
-    1050
-  );
+  const frames = reduced ? [{ opacity: 1 }, { opacity: 1 }] : [
+    { opacity: 0, transform: 'translateY(50%)' },
+    { opacity: 1, transform: 'translateY(0)', offset: 0.24 },
+    { opacity: 1, transform: 'translateY(-18%)', offset: 0.65 },
+    { opacity: 0, transform: 'translateY(-52%)' }
+  ];
+  gain.animate(frames, 760).onfinish = () => slider.classList.remove('gaining');
 }
 
 // Keep the original panel as the front face until its back covers the viewport.

@@ -680,7 +680,6 @@ body[data-screen='board'],
   min-height: 0;
 }
 .event-count {
-  --ring: #579eb55c;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -694,42 +693,28 @@ body[data-screen='board'],
   font-variant-numeric: tabular-nums;
 }
 .ai-count {
-  --ring: #419b805c;
   background: #419b80;
 }
 .event-gain {
   position: absolute;
-  bottom: 17cqh;
+  bottom: 18cqh;
   inset-inline: 0;
-  z-index: 1;
   opacity: 0;
   pointer-events: none;
-  background: #276b89;
-  color: white;
-  border-radius: 999px;
-  box-shadow: 0 0 0 2px white;
+  color: #21536f;
   text-align: center;
-  font-size: min(12cqw, 8cqh);
-  line-height: 1.45;
+  font-size: min(13cqw, 8cqh);
+  font-weight: 650;
+  line-height: 1;
 }
 .ai-count + .event-gain {
-  background: #237458;
+  color: #16563f;
 }
-.event-gain::before,
-.event-gain::after {
-  content: '';
-  position: absolute;
-  width: .65em;
-  height: .8em;
-  background: #ffca4d;
-  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
-  top: -.5em;
-  right: -.14em;
+.event-track button::after {
+  transition: opacity 100ms;
 }
-.event-gain::after {
-  top: 58%;
-  left: -.32em;
-  scale: .8;
+.event-slider.gaining button::after {
+  opacity: 0;
 }
 .event-track,
 .swipe-track {
