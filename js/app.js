@@ -3,7 +3,9 @@ import { makeDraft, exchange, isReversed, validatePlayers } from './player.js';
 import { newState, createSession, discard, finishSession } from './state.js';
 import { adjustPoints, recordGoal } from './game.js';
 import { database } from './database.js';
-import { beginQuiz, drawGenres, selectQuestion, startQuestionClock, submitAnswer } from './quiz.js';
+import {
+  beginAiDraw, beginQuiz, collectPaper, drawGenres, selectQuestion, startQuestionClock, submitAnswer
+} from './quiz.js';
 import { reelRows, spinReel } from './roulette.js';
 import { enterGameFullscreen, leaveGameFullscreen } from './fullscreen.js';
 import { bindSwipe } from './swipe.js';
@@ -67,7 +69,17 @@ async function renderBoard(reward = null) {
   for (const slot of app.querySelectorAll('.seat-slot')) {
     const player = state.players.find((p) => p.id === Number(slot.dataset.player));
     ui.updatePanel(slot, player, state.finishOrder, reward?.playerId === player.id ? reward.awarded : 0);
-    bindSwipe(slot.querySelector('.swipe-track'), isReversed(player, state.faceNear), () =>
+    const reversed = isReversed(player, state.faceNear);
+    bindSwipe(slot.querySelector('.paper-slider .event-track'), reversed, () => {
+      if (!collectPaper(state, player.id)) return;
+      const count = slot.querySelector('.paper-count');
+      count.textContent = player.pastPapers;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        count.animate([{ transform: 'scale(1.15)' }, { transform: 'scale(1)' }], 240);
+      }
+    });
+    bindSwipe(slot.querySelector('.ai-track'), reversed, () => run(() => launchAiDraw(player.id)));
+    bindSwipe(slot.querySelector('.swipe-track'), reversed, () =>
       run(() => launchQuiz(player.id, slot.querySelector('.player-panel')))
     );
   }
@@ -132,7 +144,23 @@ async function launchQuiz(id, panel) {
   const stamp = ++epoch;
   message();
   await flipToQuiz(app, panel);
-  if (stamp === epoch) await spin();
+  if (stamp !== epoch) return;
+  if (state.screen === 'feedback') await showFeedback(ui.skippedTest());
+  else await spin();
+}
+async function launchAiDraw(id) {
+  if (!beginAiDraw(state, id)) return;
+  const stamp = ++epoch;
+  const { exempt } = state.quiz;
+  const { rows, stop } = reelRows([true, false], exempt ? 0 : 1);
+  if (!(await quizView(ui.aiDraw(rows)))) return;
+  const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : RULES.rouletteDuration;
+  spinReel(app.querySelector('.reel-track'), stop, duration);
+  timer = setTimeout(() => {
+    if (stamp !== epoch) return;
+    state.screen = 'feedback';
+    run(() => showFeedback(ui.aiResult(exempt)));
+  }, duration + 800);
 }
 async function start() {
   validatePlayers(state.draft);
@@ -265,7 +293,10 @@ async function returnToBoard() {
 async function resolveAnswer(value) {
   if (!submitAnswer(state, value)) return;
   clearTimeout(timer);
-  if (await quizView(ui.feedback(state.quiz, state.history.at(-1).value))) {
+  await showFeedback(ui.feedback(state.quiz, state.history.at(-1).value));
+}
+async function showFeedback(inner) {
+  if (await quizView(inner)) {
     state.quiz.returnAt = Date.now() + RULES.feedbackDuration;
     refreshClock();
   }

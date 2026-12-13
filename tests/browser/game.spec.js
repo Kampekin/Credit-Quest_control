@@ -12,6 +12,15 @@ async function board(page, count) {
   await page.getByRole('button', { name: 'Start game', exact: true }).click();
   await expect(page.locator('.player-panel')).toHaveCount(count);
 }
+async function drag(page, button, dx, dy) {
+  const box = await button.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 5 });
+  await page.mouse.up();
+}
 async function trackFullscreen(page) {
   await page.addInitScript(() => {
     let current = null;
@@ -139,6 +148,8 @@ test('ゴール順位を表示して名前を破棄し、リロード後はタ�
     if (id !== 3) {
       await expect(panel.locator('.minus')).toBeDisabled();
       await expect(panel.locator('.q-knob')).toBeDisabled();
+      await expect(panel.locator('.paper-knob')).toBeDisabled();
+      await expect(panel.locator('.ai-knob')).toBeDisabled();
     }
   }
   await expect(page.locator('.rank-list li').first()).toContainText('テスト用の名前');
@@ -258,6 +269,67 @@ async function useQuestion(page, seconds, reward) {
   db.close();
   await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ body: bytes }));
 }
+test('過去問は座席に合わせて縦スワイプで貯め、Qの出題で1枚ずつ使う', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await useQuestion(page, 0, 2);
+  await board(page, 6);
+  const panel = page.locator('[data-player="1"]');
+  const paper = panel.locator('.paper-knob');
+  const count = panel.locator('.paper-count');
+  await paper.click();
+  await drag(page, paper, 0, 85);
+  await drag(page, paper, -80, -4);
+  await expect(count).toHaveText('0');
+  await drag(page, paper, 0, -90);
+  await expect(count).toHaveText('1');
+  await page.locator('[data-act="orient"]').click();
+  await expect(panel.locator('.reverse')).toHaveCount(0);
+  await drag(page, paper, 0, 90);
+  await expect(count).toHaveText('2');
+  await expect(page.locator('[data-player="2"] .paper-count')).toHaveText('0');
+  for (const n of [2, 1, 0]) {
+    await panel.locator('.q-knob').press('Enter');
+    await page.getByRole('button', { name: 'Show question' }).click();
+    await expect(page.locator('[data-answer]')).toHaveCount(n ? 3 : 4);
+    await expect(page.locator('.removed-choice')).toHaveCount(n ? 1 : 0);
+    if (n) await expect(page.locator('.removed-choice')).toContainText('1 option removed');
+    await page.getByRole('button', { name: 'A Library' }).click();
+    await expect(page.getByRole('heading', { name: 'Correct!' })).toBeVisible();
+    await expect(page.locator('.retake-prompt')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back to board' }).click();
+    await expect(count).toHaveText(String(Math.max(0, n - 1)));
+  }
+  await expect(panel.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '6');
+});
+test('AI抽選の免除は次のQで1回使い、落選時はRetakeZoneへ案内する', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await useQuestion(page, 0, 2);
+  await board(page, 4);
+  const near = page.locator('[data-player="3"]');
+  const far = page.locator('[data-player="1"]');
+  await near.locator('.paper-knob').press('Space');
+  await page.evaluate(() => { Math.random = () => 0.25; });
+  await drag(page, near.locator('.ai-knob'), 0, 100);
+  await expect(page.locator('.ai-draw')).toContainText('50% test exemption');
+  await expect(page.getByRole('heading', { name: 'Test exemption' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await expect(near.locator('.skip-label')).toBeVisible();
+  await expect(near.locator('.ai-knob')).toBeDisabled();
+  await expect(far.locator('.skip-label')).toHaveCount(0);
+  await page.evaluate(() => { Math.random = () => 0.75; });
+  await drag(page, far.locator('.ai-knob'), 0, -100);
+  await expect(page.locator('.quiz-card.reverse .retake-prompt')).toContainText('Go to RetakeZone');
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await drag(page, near.locator('.q-knob'), 85, 0);
+  await expect(page.getByRole('heading', { name: 'Test skipped' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await expect(near.locator('.paper-count')).toHaveText('1');
+  await expect(near.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  await expect(near.locator('.ai-knob')).toBeEnabled();
+  await near.locator('.q-knob').press('Enter');
+  await page.getByRole('button', { name: 'Show question' }).click();
+  await expect(page.locator('[data-answer]')).toHaveCount(3);
+});
 test('SQL reward updates the score once and animates the returning gauge', async ({ page }) => {
   await useQuestion(page, 45, 7);
   await board(page, 4);
@@ -303,6 +375,7 @@ test('The full-viewport quiz expires and returns without points', async ({ page 
     })
   ).toBe(true);
   await expect(page.getByRole('heading', { name: 'Time’s up' })).toBeVisible();
+  await expect(page.locator('.retake-prompt')).toContainText('Go to RetakeZone');
   await page.getByRole('button', { name: 'Back to board' }).click();
   await expect(page.locator('[data-player="1"] .gauge')).toHaveAttribute('aria-valuenow', '0');
 });
@@ -329,6 +402,7 @@ test('Fullscreen starts with a valid game and persists across a quiz until confi
   await expect(page.locator('.time-track')).toHaveCount(0);
   await page.getByRole('button', { name: 'B Lab' }).click();
   await expect(page.getByRole('heading', { name: 'Incorrect' })).toBeVisible();
+  await expect(page.locator('.retake-prompt')).toContainText('Go to RetakeZone');
   await expect(page.locator('.submitted-answer')).toContainText('Lab');
   await expect(page.locator('.explanation h2')).toHaveText('Library');
   await page.getByRole('button', { name: 'Back to board' }).click();
@@ -370,7 +444,7 @@ test('Quiz controls fit both iPad orientations and the countdown bar tracks the 
   expect(ratio).toBeGreaterThan(0);
   expect(ratio).toBeLessThan(0.5);
 });
-test('半円ゲージの下で加減点でき、元のボタン位置は空白のままになる', async ({ page }) => {
+test('半円ゲージの下に左から−2と＋2、イベントの下にQを配置する', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await board(page, 6);
   const panel = page.locator('.near .player-panel').first();
@@ -389,7 +463,9 @@ test('半円ゲージの下で加減点でき、元のボタン位置は空白�
     for (let i = 0; i < 32; i++) button.click();
   });
   await expect(plus).toBeDisabled();
-  await expect(panel.locator('.panel-controls')).toHaveText('Q');
+  await expect(plus).toHaveCSS('background-color', 'rgb(213, 169, 150)');
+  await expect(minus).toHaveCSS('background-color', 'rgb(150, 196, 213)');
+  await expect(page.locator('.game-board')).toHaveCSS('background-color', 'rgb(235, 235, 235)');
   for (const [width, height] of [[1180, 820], [820, 1180], [680, 680], [844, 390], [390, 844]]) {
     await page.setViewportSize({ width, height });
     const arc = await gauge.boundingBox();
@@ -401,9 +477,14 @@ test('半円ゲージの下で加減点でき、元のボタン位置は空白�
     expect(arc.width / arc.height).toBeCloseTo(2, 2);
     expect(add.y).toBeGreaterThan(arc.y + arc.height);
     expect(subtract.y).toBeCloseTo(add.y);
-    expect(subtract.x).toBeGreaterThan(add.x + add.width);
+    expect(add.x).toBeGreaterThan(subtract.x + subtract.width);
     expect(finish.y).toBeGreaterThan(add.y + add.height);
-    expect(swipe.y - controls.y).toBeGreaterThan(12);
+    const paper = await panel.locator('.paper-knob').boundingBox();
+    const ai = await panel.locator('.ai-knob').boundingBox();
+    const count = await panel.locator('.paper-count').boundingBox();
+    expect(ai.x).toBeGreaterThan(paper.x + paper.width);
+    expect(count.y).toBeGreaterThan(paper.y + paper.height);
+    expect(swipe.y).toBeGreaterThan(count.y + count.height);
     expect(swipe.y + swipe.height).toBeLessThanOrEqual(controls.y + controls.height);
   }
 });
@@ -420,7 +501,7 @@ test('iPad Air touch targets fit in both orientations', async ({ page }) => {
     const tools = await page.locator('.board-tools').boundingBox();
     expect(Math.abs(tools.y + tools.height / 2 - height / 2)).toBeLessThan(2);
     const buttons = await page
-      .locator('.point-controls button,.q-knob,.board-tools button')
+      .locator('.point-controls button,.panel-controls button,.board-tools button')
       .evaluateAll((nodes) =>
         nodes.map((el) => {
           const r = el.getBoundingClientRect();

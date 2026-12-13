@@ -65,6 +65,27 @@ export function setup(players, faceNear) {
     ${nextButton('start', 'Start game')}</aside></div></main>`
   );
 }
+function eventControls(player) {
+  const { id, pastPapers, exempt } = player;
+  return `<div class="panel-controls" role="group" aria-label="Events for player ${id}">
+    <div class="events-title">Events</div>
+    <div class="event-sliders">
+      <div class="paper-slider">
+        <div class="event-track" data-axis="y">
+          <button class="paper-knob" title="Swipe down to collect a past paper" aria-label="Collect a past paper for player ${id}">${icon('document')}</button>
+        </div>
+        <output class="paper-count" aria-label="Past papers for player ${id}">${pastPapers}</output>
+      </div>
+      <div class="event-track ai-track" data-axis="y">
+        <button class="ai-knob" title="${exempt ? 'Exemption ready' : 'Swipe down for a 50/50 draw'}" aria-label="AI draw for player ${id}">AI</button>
+      </div>
+    </div>
+    <div class="swipe-track${exempt ? ' exempt' : ''}">
+      <button class="q-knob" title="Swipe right or press Enter" aria-label="${exempt ? 'Use test exemption' : 'Start quiz'} for player ${id}">Q</button>
+      ${exempt ? '<span class="skip-label">Skip</span>' : ''}
+    </div>
+  </div>`;
+}
 export function board(state, names) {
   const seats = seatsFor(state.players.length);
   return `<main class="game-board" aria-label="Game board">${state.players
@@ -82,14 +103,12 @@ export function board(state, names) {
             <i class="score-ripple" aria-hidden="true"></i><b class="score-gain" aria-hidden="true"></b>
           </div>
           <div class="point-controls">
-            <button class="plus" data-point="1" aria-label="Add ${RULES.pointStep} points to player ${p.id}">+${RULES.pointStep}</button>
             <button class="minus" data-point="-1" aria-label="Subtract ${RULES.pointStep} points from player ${p.id}">−${RULES.pointStep}</button>
+            <button class="plus" data-point="1" aria-label="Add ${RULES.pointStep} points to player ${p.id}">+${RULES.pointStep}</button>
           </div>
           <button class="goal-button" data-act="goal" hidden>Finish ${icon('flag')}</button>
         </div>
-        <div class="panel-controls">
-          <div class="swipe-track"><button class="q-knob" title="Swipe or press Enter" aria-label="Start quiz for player ${p.id}">Q<span class="knob-arrows"></span></button></div>
-        </div>
+        ${eventControls(p)}
       </div>
     </div></section>`;
     })
@@ -121,6 +140,8 @@ export function updatePanel(slot, player, order, gain = 0) {
   slot.querySelector('.plus').disabled = player.finished || player.points >= RULES.maxPoints;
   slot.querySelector('.minus').disabled = player.finished || player.points <= 0;
   slot.querySelector('.q-knob').disabled = player.finished;
+  slot.querySelector('.paper-knob').disabled = player.finished;
+  slot.querySelector('.ai-knob').disabled = player.finished || player.exempt;
   const goal = slot.querySelector('.goal-button');
   goal.hidden = player.points < RULES.maxPoints;
   goal.disabled = player.finished;
@@ -145,14 +166,15 @@ export function genreLabel(genre) {
 }
 export const answerViews = {
   choice: {
-    render(question) {
+    render(question, removedChoice) {
       return (
         '<div class="answers">' +
         formats.choice
           .options(question)
           .map(
-            (choice, i) =>
-              `<button data-answer="${choice.value}"><span class="answer-key">${String.fromCharCode(65 + i)}</span><span>${e(choice.label)}</span></button>`
+            (choice, i) => choice.value === removedChoice
+              ? `<div class="removed-choice">${icon('document')}<span>Past paper used<strong>1 option removed</strong></span></div>`
+              : `<button data-answer="${choice.value}"><span class="answer-key">${String.fromCharCode(65 + i)}</span><span>${e(choice.label)}</span></button>`
           )
           .join('') +
         '</div>'
@@ -165,8 +187,35 @@ export function quizQuestion(quiz) {
   return (
     `<div class="question-face"><span class="genre-chip">${genreLabel(quiz.genre)}</span><h1 class="question-title">${e(quiz.question.prompt)}</h1>
     ${quiz.question.timeLimitSeconds ? '<div class="time-track" aria-hidden="true"><i></i></div>' : ''}</div>` +
-    answerViews[quiz.question.type].render(quiz.question)
+    answerViews[quiz.question.type].render(quiz.question, quiz.removedChoice)
   );
+}
+const backToBoard = act('return', 'Back to board <span class="return-count" aria-hidden="true"></span>');
+const retakePrompt = `<div class="retake-prompt">${icon('pin')}<strong>Go to RetakeZone</strong></div>`;
+
+export function aiDraw(rows) {
+  return `<div class="ai-draw">
+    <h1><span class="ai-mark">AI</span> draw</h1>
+    <p role="status">50% test exemption · 50% retake</p>
+    <div class="reel-window" aria-hidden="true"><div class="reel-track">
+      ${rows.map((exempt) => `<div class="reel-row">${exempt ? icon('cap') + 'Exemption' : icon('pin') + 'Retake'}</div>`).join('')}
+    </div><div class="reel-marker"></div></div>
+  </div>`;
+}
+export function aiResult(exempt) {
+  return `<section class="result-card event-result">
+    <header class="result-heading ${exempt ? 'correct' : 'incorrect'}">
+      <span class="judgment">${icon(exempt ? 'cap' : 'rotate')}</span>
+      <h1>${exempt ? 'Test exemption' : 'Retake'}</h1>
+    </header>
+    ${exempt ? '<p>Swipe Q to skip your next test.</p>' : retakePrompt}
+  </section>${backToBoard}`;
+}
+export function skippedTest() {
+  return `<section class="result-card event-result">
+    <header class="result-heading correct"><span class="judgment">${icon('check')}</span><h1>Test skipped</h1></header>
+    <p>Exemption used. Your score and past papers stay the same.</p>
+  </section>${backToBoard}`;
 }
 export function feedback(quiz, value) {
   const format = formats[quiz.question.type];
@@ -179,11 +228,12 @@ export function feedback(quiz, value) {
   return `<section class="result-card"><header class="result-heading ${status}">
     <span class="judgment">${icon(symbol)}</span><h1>${quiz.timedOut ? 'Time’s up' : quiz.correct ? 'Correct!' : 'Incorrect'}</h1>
     ${quiz.correct ? `<span class="earned">+${quiz.awarded} pts</span>` : ''}</header>
+    ${quiz.correct ? '' : retakePrompt}
     <div class="explanation">${selected ? `<div class="submitted-answer"><small>Your answer</small><p>${e(selected.label)}</p></div>` : ''}
       <small>Correct answer</small><h2>${e(format.correctText(quiz.question))}</h2>
       ${quiz.question.explanation ? '<p>' + e(quiz.question.explanation) + '</p>' : ''}</div>
     <div class="quiz-score"><span>Score</span><strong>${quiz.awarded ? quiz.scoreBefore + ' → ' : ''}${quiz.scoreAfter} pts</strong></div></section>
-    ${act('return', 'Back to board <span class="return-count" aria-hidden="true"></span>')}`;
+    ${backToBoard}`;
 }
 export function results(players) {
   return (

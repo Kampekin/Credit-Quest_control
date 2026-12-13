@@ -410,7 +410,7 @@ dialog {
 }
 body[data-screen='board'],
 .game-board {
-  background: #e9eef7;
+  background: #ebebeb;
 }
 .game-board {
   height: 100svh;
@@ -468,7 +468,7 @@ body[data-screen='board'],
 .player-panel {
   position: relative;
   overflow: hidden;
-  border-radius: min(3.7cqw, 6cqh);
+  border-radius: min(4.6cqw, 7cqh);
   background: #fdfdfd;
   width: min(100cqw, 158cqh);
   height: min(100cqh, 63.64cqw);
@@ -622,80 +622,212 @@ body[data-screen='board'],
 .point-controls button {
   height: clamp(44px, 12cqw, 18cqh);
   padding: 0;
-  border-radius: min(2cqw, 3cqh);
+  border-radius: min(2.7cqw, 4cqh);
   font-size: min(6.6cqw, 10cqh);
   line-height: 1;
   font-weight: 600;
 }
 .plus {
-  background: var(--primary);
-  color: white;
+  background: #d5a996;
+  color: #382a23;
 }
 .minus {
-  background: var(--primary-soft);
-  color: var(--primary-dark);
+  background: #96c4d5;
+  color: #1a3843;
 }
 .point-controls button:disabled {
-  opacity: 0.58;
+  opacity: 0.68;
 }
 .panel-controls {
+  container-type: size;
   width: 48.8%;
   height: 100%;
-  background: #eef2f9;
-  border-radius: 2.7cqw;
+  background: #f0f0f0;
+  border-radius: min(3cqw, 4.8cqh);
   display: flex;
   flex-direction: column;
-  padding: 2.8% 5.1% 1.8%;
-  gap: 3%;
-}
-.panel-controls::before {
-  content: '';
-  flex: 1;
-  background: #fff;
-  border-radius: 2.7cqw;
-}
-.swipe-track {
-  position: relative;
-  background: #d0daed;
-  border-radius: 2.7cqw;
-  flex: 0 0 20%;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-}
-.q-knob {
-  position: relative;
-  touch-action: none;
+  align-items: center;
   user-select: none;
-  border-radius: 2.7cqw;
-  color: white;
-  background: var(--primary);
-  font-size: 5.4cqw;
+}
+.events-title {
+  display: grid;
+  place-items: center;
+  color: #767676;
+  flex: none;
+  height: 11.7%;
+  font-size: min(9cqw, 7.9cqh);
+  line-height: 1;
+}
+.event-sliders {
+  flex: 1;
+  min-height: 0;
+  width: 80%;
+  display: flex;
+  justify-content: space-evenly;
+  padding: 4cqh 0 3.6cqh;
+  background: #fff;
+  border-radius: 6.5cqmin;
+}
+.paper-slider,
+.ai-track {
+  width: min(41%, max(44px, 22.5cqw));
+}
+.paper-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 2cqh;
+}
+.paper-slider .event-track {
+  flex: 1;
+  min-height: 0;
+}
+.paper-count {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4%;
-  width: 39%;
+  flex: 0 0 11cqh;
+  border-radius: 999px;
+  background: #579eb5;
+  color: #fff;
+  font-size: max(11px, min(10cqw, 7.5cqh));
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.event-track,
+.swipe-track {
+  position: relative;
+  background: #cacaca;
+  border-radius: 6.5cqmin;
+  overflow: hidden;
+}
+.swipe-track {
+  width: 72%;
+  flex: 0 0 max(44px, 17.4%);
+  margin-block: 3.2cqh 4.4cqh;
+  display: flex;
+}
+.panel-controls button {
+  position: relative;
+  touch-action: none;
+  border-radius: inherit;
+  color: white;
+  display: grid;
+  place-items: center;
   padding: 0;
+  line-height: 1;
   transition: transform 0.18s ease-out;
 }
-.dragging .q-knob {
+.panel-controls button:focus-visible {
+  outline-offset: -3px;
+}
+.panel-controls button:disabled {
+  opacity: 0.55;
+}
+.panel-controls .dragging button {
   transition: none;
-  background: var(--primary-dark);
+  filter: brightness(0.92);
 }
-.knob-arrows {
-  width: 2.8cqw;
-  height: 3cqw;
-  display: flex;
-  align-items: center;
+.event-track button {
+  width: 100%;
+  height: max(44px, 18.5cqh);
+  font-size: min(13cqw, 12cqh);
 }
-.knob-arrows:before,
-.knob-arrows:after {
+.paper-knob {
+  background: #4d91ad;
+}
+.paper-knob .icon {
+  width: 1.12em;
+  height: 1.12em;
+  stroke-width: 2;
+}
+.ai-knob,
+.ai-mark {
+  background: linear-gradient(135deg, #559cb3, #51bd7b);
+}
+.q-knob {
+  width: max(44px, 33%);
+  background: #949494;
+  font-size: min(13cqw, 12cqh);
+}
+.panel-controls button::after {
   content: '';
-  width: 50%;
-  height: 60%;
-  background: url('../assets/figma/arrow.svg') center/contain no-repeat;
-  transform: rotate(90deg);
+  position: absolute;
+  pointer-events: none;
+  width: 0.42em;
+  height: 0.9em;
+  background:
+    url('../assets/figma/arrow.svg') top / 100% 45% no-repeat,
+    url('../assets/figma/arrow.svg') bottom / 100% 45% no-repeat;
+  left: 50%;
+  top: calc(100% + 2.4cqh);
+  transform: translateX(-50%) rotate(180deg);
+}
+.panel-controls .q-knob::after {
+  left: calc(100% + 0.45em);
+  top: 50%;
+  transform: translateY(-50%) rotate(90deg);
+}
+.exempt {
+  background: #d8eee3;
+}
+.exempt .q-knob {
+  background: #378267;
+  z-index: 1;
+}
+.exempt .q-knob::after {
+  filter: brightness(0.55);
+}
+.skip-label {
+  margin: auto 6% auto auto;
+  color: #205e47;
+  font-size: min(7cqw, 7cqh);
+  font-weight: 700;
+}
+@container (max-height: 185px) {
+  .event-sliders {
+    padding-block: 2.5cqh;
+  }
+  .event-track button {
+    height: min(44px, 26cqh);
+    font-size: min(14cqw, 16cqh);
+  }
+  .paper-count {
+    flex-basis: 13cqh;
+    font-size: 10cqh;
+  }
+  .swipe-track {
+    flex-basis: min(44px, 26cqh);
+    margin-block: 2.5cqh;
+  }
+  .q-knob {
+    font-size: min(22cqw, 16cqh);
+  }
+  .event-track button::after {
+    font-size: min(15cqw, 12cqh);
+  }
+}
+@container (max-width: 136px) {
+  .event-sliders,
+  .swipe-track {
+    width: 92%;
+  }
+  .q-knob {
+    width: 39%;
+  }
+  .event-track button,
+  .q-knob {
+    font-size: min(20cqw, 15cqh);
+  }
+  .paper-count {
+    font-size: min(14cqw, 10cqh);
+  }
+  .events-title {
+    font-size: min(14cqw, 9cqh);
+  }
+  .skip-label {
+    font-size: min(9cqw, 8cqh);
+  }
 }
 .goal-button {
   width: 100%;
@@ -854,11 +986,11 @@ body[data-screen='board'],
 .quiz-content > [role='alert'] {
   margin-bottom: 20px;
 }
-body[data-screen='roulette'] .quiz-stage {
+body:is([data-screen='roulette'], [data-screen='ai-draw']) .quiz-stage {
   background: radial-gradient(ellipse at 50% 45%, #334f84, var(--quiz-bg) 75%);
   color: var(--page-bg);
 }
-body[data-screen='roulette'] .quiz-top {
+body:is([data-screen='roulette'], [data-screen='ai-draw']) .quiz-top {
   border-color: #ffffff2b;
 }
 body[data-screen='roulette'] .primary {
@@ -933,6 +1065,36 @@ body[data-screen='roulette'] .primary {
   background: #a7c8ff26;
   border-color: var(--quiz-accent);
 }
+.ai-draw {
+  max-width: 740px;
+  margin-inline: auto;
+}
+.ai-draw h1 {
+  display: flex;
+  gap: 0.35em;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.25em;
+}
+.ai-mark {
+  border-radius: 0.34em;
+  padding: 0.16em 0.24em;
+  color: white;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+.ai-draw p {
+  font-size: clamp(15px, 2.4vmin, 22px);
+  color: var(--quiz-accent);
+  margin-bottom: 3dvh;
+}
+.ai-draw .reel-row {
+  font-size: min(5.6vw, 7dvh, 60px);
+}
+.ai-draw .icon {
+  width: 1em;
+  height: 1em;
+}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -1001,7 +1163,8 @@ body[data-screen='roulette'] .primary {
   gap: 12px;
   margin-top: 16px;
 }
-.answers button {
+.answers button,
+.removed-choice {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1015,6 +1178,21 @@ body[data-screen='roulette'] .primary {
   font-size: clamp(18px, 2vw, 26px);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.removed-choice {
+  background: var(--primary-soft);
+  border: 2px dashed #99afd5;
+  color: var(--primary-dark);
+  box-shadow: none;
+  font-size: clamp(14px, 1.6vw, 20px);
+  font-weight: 500;
+}
+.removed-choice strong {
+  display: block;
+}
+.removed-choice .icon {
+  width: 32px;
+  height: 32px;
 }
 .answers button:focus-visible,
 .answers button:active {
@@ -1061,6 +1239,23 @@ body[data-screen='roulette'] .primary {
 .quiz-content .result-heading h1 {
   margin: 0;
   font-size: clamp(26px, 4vw, 44px);
+}
+.retake-prompt,
+.event-result p {
+  padding: clamp(15px, 3vh, 28px) clamp(18px, 3vw, 32px);
+  font-size: clamp(18px, 2.4vw, 28px);
+}
+.retake-prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  background: #984738;
+  color: white;
+  font-size: clamp(20px, 3.4vw, 36px);
+}
+.retake-prompt .icon {
+  width: 1.15em;
+  height: 1.15em;
 }
 .result-heading.timeout {
   background: #fbefda;
@@ -1196,15 +1391,6 @@ dialog::backdrop {
   .player-panel {
     width: 96cqw;
     height: min(100cqh, 79cqw);
-  }
-  .swipe-track {
-    min-height: 44px;
-  }
-  .q-knob {
-    min-width: 44px;
-  }
-  .panel-controls {
-    padding: 2% 3%;
   }
   .panel-body {
     padding-top: 2%;
@@ -1356,17 +1542,9 @@ dialog::backdrop {
   }
   .panel-controls {
     width: 53%;
-    padding: 2px 3%;
-    gap: 2px;
   }
   .point-controls {
     gap: 4px;
-  }
-  .swipe-track {
-    min-height: 38px;
-  }
-  .q-knob {
-    min-width: 44px;
   }
   .quiz-card {
     padding: 8px 24px;
@@ -1385,9 +1563,10 @@ dialog::backdrop {
     margin-top: 10px;
     gap: 8px;
   }
-  .answers button {
+  .answers button,
+  .removed-choice {
     min-height: 48px;
-    padding: 6px 12px;
+    padding: 4px 12px;
   }
   .reel-window {
     --row-height: 44px;
@@ -1457,12 +1636,6 @@ dialog::backdrop {
     width: min(100cqw, 165cqh);
     height: min(100cqh, 84cqw);
   }
-  .swipe-track {
-    min-height: 44px;
-  }
-  .q-knob {
-    min-width: 44px;
-  }
 }
 @media (min-width: 680px) and (orientation: portrait) {
   .setup-layout {
@@ -1499,6 +1672,8 @@ dialog::backdrop {
   .panel-band {
     height: 15%;
   }
+}
+@media (min-width: 680px) and (orientation: portrait) and (min-height: 980px) {
   .panel-body {
     flex-direction: column;
     justify-content: space-evenly;
@@ -1511,37 +1686,22 @@ dialog::backdrop {
     flex: none;
     gap: min(3cqw, 2cqh);
   }
+  .score-panel:has(.goal-button:not([hidden])) {
+    gap: 1cqh;
+  }
+  .score-panel:has(.goal-button:not([hidden])) .gauge {
+    max-width: 36cqh;
+  }
   .point-controls button {
     height: 50px;
     font-size: 26px;
   }
   .panel-controls {
-    width: 94%;
-    height: 114px;
+    width: min(94%, 53cqh);
+    flex: 1;
     min-height: 0;
-    padding: 6px;
-    gap: 6px;
-  }
-  .swipe-track {
-    flex: none;
-    height: 46px;
-  }
-  .q-knob {
-    font-size: 25px;
-  }
-  @container (max-height: 380px) {
-    .score-panel {
-      gap: 4px;
-    }
-    .gauge {
-      max-width: 40cqh;
-    }
-    .point-controls button {
-      height: 44px;
-    }
-    .goal-button {
-      min-height: 36px;
-    }
+    max-height: 47cqh;
+    border-radius: min(6cqw, 3.4cqh);
   }
 }
 @media (max-width: 640px) and (orientation: portrait) {

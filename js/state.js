@@ -40,6 +40,8 @@ export async function createSession(draft, faceNear = false) {
         seat,
         secret: await next.vault.seal(name.trim()),
         points: RULES.initialPoints,
+        pastPapers: 0,
+        exempt: false,
         finished: false
       });
     }

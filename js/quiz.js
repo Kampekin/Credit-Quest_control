@@ -8,11 +8,30 @@ export const formats = {
     correctText: (question) => question.choices.find((c) => c.position === question.answer.index)?.content
   }
 };
+function activePlayer(state, id) {
+  if (state.screen !== 'board' || state.busy) return;
+  return state.players.find((p) => p.id === id && !p.finished);
+}
+export function collectPaper(state, id) {
+  const player = activePlayer(state, id);
+  if (!player) return false;
+  player.pastPapers++;
+  return true;
+}
+export function beginAiDraw(state, id, random = Math.random) {
+  const player = activePlayer(state, id);
+  if (!player || player.exempt) return false;
+  player.exempt = random() < 0.5;
+  state.quiz = { playerId: id, exempt: player.exempt };
+  state.screen = 'ai-draw';
+  return true;
+}
 export function beginQuiz(state, id) {
-  if (state.screen !== 'board' || state.busy || !state.players.some((p) => p.id === id && !p.finished))
-    return false;
+  const player = activePlayer(state, id);
+  if (!player) return false;
   state.quiz = { playerId: id };
-  state.screen = 'roulette';
+  state.screen = player.exempt ? 'feedback' : 'roulette';
+  player.exempt = false;
   return true;
 }
 // Exclude previously seen questions across the whole game before choosing a genre.
@@ -30,6 +49,14 @@ export function drawGenres(pool, used, lastId, random = Math.random) {
 export function selectQuestion(state, draw, repository, random = Math.random) {
   const selected = draw.candidates[Math.floor(random() * draw.candidates.length)];
   const question = repository.question(selected.id);
+  const player = state.players.find((p) => p.id === state.quiz.playerId);
+  if (player?.pastPapers > 0 && question.type === 'choice') {
+    const wrong = question.choices.filter((c) => c.position !== question.answer.index);
+    if (wrong.length) {
+      state.quiz.removedChoice = wrong[Math.floor(random() * wrong.length)].position;
+      player.pastPapers--;
+    }
+  }
   if (draw.recycled) state.used.clear();
   state.used.add(question.id);
   state.quiz.genre = draw.genres[draw.index];
@@ -46,7 +73,7 @@ export function submitAnswer(state, value, now = Date.now()) {
   const { playerId, question, deadline } = state.quiz;
   const timedOut = deadline != null && now >= deadline;
   const format = formats[question.type];
-  if (!timedOut && !format.accepts(question, value)) return false;
+  if (!timedOut && (value === state.quiz.removedChoice || !format.accepts(question, value))) return false;
   const correct = !timedOut && format.judge(question, value);
   const player = state.players.find((p) => p.id === playerId);
   const scoreBefore = player.points;

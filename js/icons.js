@@ -4,6 +4,8 @@ const paths = {
   stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   flag: '<path d="M5 21V4m0 1c5-5 9 4 15-1v10c-6 5-10-4-15 0"/>',
+  document: '<path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM13 2v5a1 1 0 0 0 1 1h5M8 13h6m-6 4h3"/>',
+  pin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.75"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   back: '<path d="M20 12H5m6-6-6 6 6 6"/>',
   tablet: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M17.5 11v2"/>',

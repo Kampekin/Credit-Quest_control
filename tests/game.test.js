@@ -5,7 +5,9 @@ import { newState, createSession, discard, finishSession } from '../js/state.js'
 import { adjustPoints, recordGoal } from '../js/game.js';
 import { createVault } from '../js/crypto.js';
 import { RULES } from '../js/config.js';
-import { beginQuiz, startQuestionClock, submitAnswer } from '../js/quiz.js';
+import {
+  beginAiDraw, beginQuiz, collectPaper, selectQuestion, startQuestionClock, submitAnswer
+} from '../js/quiz.js';
 
 for (const n of [3, 4, 5, 6])
   test(n + '人の座席とカラーを一意に割り当てる', () => {
@@ -71,6 +73,69 @@ test('クイズの二重開始・二重回答を防止し、回答履歴を一�
     { playerId: 2, questionId: 1, value: 1, correct: true, timedOut: false, awarded: 2 }
   ]);
   assert.equal(s.players[1].points, 2);
+});
+test('過去問は本人の出題時だけ1枚使い、正解を残して誤答を1つだけ無効にする', async () => {
+  const s = await createSession(makeDraft(3));
+  const player = s.players[1];
+  const draw = { candidates: [{ id: 7 }], genres: [{}], index: 0 };
+  const question = {
+    id: 7, type: 'choice', correctPoints: 2, answer: { index: 1 },
+    choices: [0, 1, 2, 3].map((position) => ({ position }))
+  };
+  const repo = { question: () => question };
+  for (let i = 0; i < 3; i++) assert.ok(collectPaper(s, 2));
+  assert.equal(player.pastPapers, 3);
+  beginQuiz(s, 1);
+  selectQuestion(s, draw, repo);
+  assert.equal(s.quiz.removedChoice, undefined);
+  assert.equal(player.pastPapers, 3);
+  for (const [index, wrong] of [0, 2, 3].entries()) {
+    s.screen = 'board';
+    beginQuiz(s, 2);
+    assert.equal(collectPaper(s, 2), false);
+    assert.throws(() => selectQuestion(s, draw, { question() { throw Error('offline'); } }));
+    assert.equal(player.pastPapers, 3 - index);
+    selectQuestion(s, draw, repo, () => (index + 0.5) / 3);
+    assert.equal(s.quiz.removedChoice, wrong);
+    assert.equal(submitAnswer(s, wrong), false);
+    assert.ok(submitAnswer(s, 1));
+    assert.equal(player.pastPapers, 2 - index);
+  }
+  assert.equal(player.points, 6);
+  assert.equal(question.choices.length, 4);
+});
+test('AIの抽選は1/2で分岐し、免除は本人の次のQだけに適用する', async () => {
+  const s = await createSession(makeDraft(3));
+  const player = s.players[0];
+  collectPaper(s, 1);
+  assert.ok(beginAiDraw(s, 1, () => 0.499999));
+  assert.equal(s.screen, 'ai-draw');
+  assert.equal(player.exempt, true);
+  assert.equal(beginAiDraw(s, 2), false);
+  assert.equal(beginQuiz(s, 1), false);
+  s.screen = 'board';
+  assert.equal(beginAiDraw(s, 1), false);
+  assert.ok(beginAiDraw(s, 2, () => 0.5));
+  assert.equal(s.players[1].exempt, false);
+  s.screen = 'board';
+  beginQuiz(s, 2);
+  assert.equal(s.screen, 'roulette');
+  assert.equal(player.exempt, true);
+  s.screen = 'board';
+  beginQuiz(s, 1);
+  assert.equal(s.screen, 'feedback');
+  assert.equal(player.exempt, false);
+  assert.equal(player.pastPapers, 1);
+  assert.equal(player.points, 0);
+  assert.equal(s.used.size, 0);
+  assert.equal(s.history.length, 0);
+  s.screen = 'board';
+  beginQuiz(s, 1);
+  assert.equal(s.screen, 'roulette');
+  s.screen = 'board';
+  player.finished = true;
+  assert.equal(beginAiDraw(s, 1), false);
+  assert.equal(collectPaper(s, 1), false);
 });
 test('AES-GCMは同名でも異なるIVを使い、鍵破棄・暗号化失敗を扱う', async () => {
   const vault = await createVault();
