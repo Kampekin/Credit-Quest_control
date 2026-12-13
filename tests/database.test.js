@@ -29,6 +29,7 @@ test('実DBの全問題を1周重複なしで出題し、次の周回で直前�
   const seen = new Set();
   s.quiz = {};
   for (const _ of pool) {
+    s.screen = 'roulette';
     const draw = drawGenres(pool, s.used);
     selectQuestion(s, draw, repository);
     const q = s.quiz.question;
@@ -41,6 +42,7 @@ test('実DBの全問題を1周重複なしで出題し、次の周回で直前�
   const last = s.quiz.question.id;
   const next = drawGenres(pool, s.used, last);
   assert.equal(next.recycled, true);
+  s.screen = 'roulette';
   selectQuestion(s, next, repository);
   if (pool.length > 1) assert.notEqual(s.quiz.question.id, last);
   assert.equal(s.used.size, 1);

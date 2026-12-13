@@ -6,7 +6,7 @@ import { adjustPoints, recordGoal } from '../js/game.js';
 import { createVault } from '../js/crypto.js';
 import { RULES } from '../js/config.js';
 import {
-  beginAiDraw, beginQuiz, collectPaper, selectQuestion, startQuestionClock, submitAnswer
+  beginAiDraw, beginQuiz, collectPaper, drawGenres, selectQuestion, startQuestionClock, submitAnswer
 } from '../js/quiz.js';
 
 for (const n of [3, 4, 5, 6])
@@ -106,7 +106,7 @@ test('過去問は本人の出題時だけ1枚使い、正解を残して誤答�
   assert.deepEqual(player.scoreHistory, [[0, 0], [1, 2], [2, 4], [3, 6]]);
   assert.equal(question.choices.length, 4);
 });
-test('AI免除は貯められ、落選しても残り、本人のQで1回ずつ消費する', async () => {
+test('AI免除は貯められ、本人のQで抽選した問題の正解点を1回ずつ得る', async () => {
   const s = await createSession(makeDraft(3));
   const player = s.players[0];
   collectPaper(s, 1);
@@ -130,25 +130,58 @@ test('AI免除は貯められ、落選しても残り、本人のQで1回ずつ�
   s.screen = 'board';
   beginQuiz(s, 2);
   assert.equal(s.screen, 'roulette');
+  assert.equal(s.quiz.autoPass, false);
   assert.equal(player.exemptions, 2);
+  const pool = [{ id: 7, genreId: 1 }, { id: 8, genreId: 2 }];
+  const repo = { question: (id) => ({ id, type: 'choice', correctPoints: id === 7 ? 5 : 3 }) };
   for (const left of [1, 0]) {
     s.screen = 'board';
     assert.ok(beginQuiz(s, 1));
-    assert.equal(s.screen, 'feedback');
+    assert.equal(s.screen, 'roulette');
     assert.equal(beginQuiz(s, 1), false);
+    const draw = drawGenres(pool, s.used, s.history.at(-1)?.questionId, () => 0.9);
+    assert.throws(() => selectQuestion(s, draw, { question() { throw Error('offline'); } }));
+    assert.equal(player.exemptions, left + 1);
+    selectQuestion(s, draw, repo);
+    assert.equal(s.screen, 'feedback');
+    assert.equal(s.quiz.correct, true);
+    assert.equal(s.quiz.deadline, undefined);
+    selectQuestion(s, draw, repo);
+    assert.equal(submitAnswer(s, null), false);
     assert.equal(player.exemptions, left);
   }
   assert.equal(player.pastPapers, 1);
-  assert.equal(player.points, 0);
-  assert.equal(s.used.size, 0);
-  assert.equal(s.history.length, 0);
+  assert.equal(player.points, 8);
+  assert.equal(s.players[1].points, 0);
+  assert.deepEqual(player.scoreHistory, [[0, 0], [1, 3], [2, 8]]);
+  assert.deepEqual([...s.used], [8, 7]);
+  assert.deepEqual(s.history.map((h) => [h.questionId, h.correct, h.autoPass, h.awarded]), [
+    [8, true, true, 3], [7, true, true, 5]
+  ]);
   s.screen = 'board';
   beginQuiz(s, 1);
   assert.equal(s.screen, 'roulette');
+  assert.equal(s.quiz.autoPass, false);
   s.screen = 'board';
   player.finished = true;
   assert.equal(beginAiDraw(s, 1), false);
   assert.equal(collectPaper(s, 1), false);
+});
+test('AIの自動正解でも上限までの得点だけを記録し、Finishできる', async () => {
+  const s = await createSession(makeDraft(3));
+  adjustPoints(s, 1, 122);
+  beginAiDraw(s, 1, () => 0);
+  s.screen = 'board';
+  beginQuiz(s, 1);
+  selectQuestion(s, { candidates: [{ id: 5 }], genres: [{}], index: 0 }, {
+    question: (id) => ({ id, type: 'choice', correctPoints: 7 })
+  });
+  assert.equal(s.quiz.awarded, 2);
+  assert.equal(s.history[0].awarded, 2);
+  assert.equal(s.players[0].points, 124);
+  s.screen = 'board';
+  recordGoal(s, 1);
+  assert.deepEqual(s.finishOrder, [1]);
 });
 test('終了時の集計は所持数と利用回数を区別し、実際の得点変化を全員共通の順序で残す', async () => {
   const s = await createSession(makeDraft(3));
@@ -163,6 +196,9 @@ test('終了時の集計は所持数と利用回数を区別し、実際の得�
     s.screen = 'board';
   }
   beginQuiz(s, 1);
+  selectQuestion(s, { candidates: [{ id: 6 }], genres: [{}], index: 0 }, {
+    question: (id) => ({ id, type: 'choice', correctPoints: 3 })
+  });
   s.screen = 'board';
   beginQuiz(s, 2);
   selectQuestion(s, { candidates: [{ id: 7 }], genres: [{}], index: 0 }, {
@@ -181,8 +217,8 @@ test('終了時の集計は所持数と利用回数を区別し、実際の得�
   }
   await finishSession(s);
   const [second, first] = s.results;
-  assert.deepEqual(first.scoreHistory, [[0, 0], [1, 2], [3, 0], [6, 124]]);
-  assert.deepEqual(second.scoreHistory, [[0, 0], [2, 2], [4, 7], [5, 124]]);
+  assert.deepEqual(first.scoreHistory, [[0, 0], [1, 2], [3, 0], [4, 3], [7, 124]]);
+  assert.deepEqual(second.scoreHistory, [[0, 0], [2, 2], [5, 7], [6, 124]]);
   assert.deepEqual([first.aiDraws, first.aiWins, first.skips], [3, 2, 1]);
   assert.deepEqual([first.papersCollected, first.papersUsed], [2, 0]);
   assert.equal(s.players.length, 0);

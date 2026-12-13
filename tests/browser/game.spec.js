@@ -148,7 +148,9 @@ test('ゴール順位を表示して名前を破棄し、リロード後はタ�
   await winner.locator('.paper-knob').press('Enter');
   await winner.locator('.paper-knob').press('Enter');
   await winner.locator('.q-knob').press('Enter');
+  await expect(page.locator('.earned')).toHaveText('+7 pts');
   await page.locator('[data-act="return"]').click();
+  await expect(winner.locator('.gauge')).toHaveAttribute('aria-valuenow', '7');
   await winner.locator('.q-knob').press('Enter');
   await page.locator('[data-act="question"]').click();
   await page.getByRole('button', { name: 'A Library' }).click();
@@ -174,7 +176,7 @@ test('ゴール順位を表示して名前を破棄し、リロード後はタ�
   await expect(first.locator('.event-totals b')).toHaveText(['1', '2']);
   await expect(first.locator('.event-totals > span:last-child')).toHaveText(['1 used', '1 used']);
   await expect(page.locator('.score-series path')).toHaveCount(3);
-  await expect(page.locator('.score-tick').last()).toHaveText('184');
+  await expect(page.locator('.score-tick').last()).toHaveText('181');
   const key = page.locator('[data-series="2"]');
   await key.click();
   await expect(key).toHaveAttribute('aria-pressed', 'true');
@@ -373,9 +375,9 @@ test('過去問とAI免除の獲得演出は本人の残数だけに表示する
   );
   expect(shading).toEqual(['none', 'none']);
 });
-test('AI抽選の免除は次のQで1回使い、落選時はRetakeZoneへ案内する', async ({ page }) => {
+test('AI免除でも毎回ジャンルを抽選して自動で正解点を加算し、落選時はRetakeZoneへ案内する', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await useQuestion(page, 0, 2);
+  await useQuestion(page, 30, 5);
   await board(page, 4);
   const near = page.locator('[data-player="3"]');
   const far = page.locator('[data-player="1"]');
@@ -400,17 +402,42 @@ test('AI抽選の免除は次のQで1回使い、落選時はRetakeZoneへ案内
   await expect(page.locator('.game-board')).toHaveJSProperty('inert', false);
   for (const remaining of [1, 0]) {
     await drag(page, near.locator('.q-knob'), 85, 0);
-    await expect(page.getByRole('heading', { name: 'Test skipped' })).toBeVisible();
+    await expect(page.locator('.reel-window.settled')).toContainText('Campus Life');
+    await expect(page.locator('[data-act="question"]')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Correct!' })).toBeVisible();
+    await expect(page.locator('.judgment')).toHaveText('AI');
+    await expect(page.locator('.explanation')).toContainText('Pick the library.');
+    await expect(page.locator('.earned')).toHaveText('+5 pts');
+    await expect(page.locator('.quiz-score strong')).toHaveText(remaining ? '0 → 5 pts' : '5 → 10 pts');
+    await expect(page.locator('[data-answer], .countdown, .retake-prompt')).toHaveCount(0);
     await page.getByRole('button', { name: 'Back to board' }).click();
     await expect(near.locator('.ai-count')).toHaveText(String(remaining));
     await expect(near.locator('.skip-label')).toHaveCount(remaining);
   }
   await expect(near.locator('.paper-count')).toHaveText('1');
-  await expect(near.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+  await expect(near.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '10');
+  await expect(far.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
   await expect(near.locator('.ai-knob')).toBeEnabled();
   await near.locator('.q-knob').press('Enter');
   await page.getByRole('button', { name: 'Show question' }).click();
   await expect(page.locator('[data-answer]')).toHaveCount(3);
+});
+test('抽選データの取得に失敗してもAI免除を保持し、再試行で一度だけ加点する', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await useQuestion(page, 30, 9);
+  await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await board(page, 3);
+  const panel = page.locator('[data-player="2"]');
+  await page.evaluate(() => { Math.random = () => 0.25; });
+  await panel.locator('.ai-knob').press('Enter');
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await panel.locator('.q-knob').press('Enter');
+  await expect(page.getByRole('heading', { name: 'Quiz unavailable' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.locator('.earned')).toHaveText('+9 pts');
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await expect(panel.locator('.ai-count')).toHaveText('0');
+  await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '9');
 });
 test('SQL reward updates the score once and animates the returning gauge', async ({ page }) => {
   await useQuestion(page, 45, 7);
@@ -730,10 +757,15 @@ test('AI抽選の往復で本人のカードが裏返り、復帰後に免除が
   await expect(panel.locator('.ai-count')).toHaveText('1');
   await expect(panel.locator('.ai-count + .event-gain')).toHaveCSS('opacity', '1');
   await panel.locator('.q-knob').press('Enter');
-  await expect(page.getByRole('heading', { name: 'Test skipped' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Category draw' })).toBeVisible();
+  await expect(page.locator('.reel-window.settled')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Correct!' })).toBeVisible();
+  await expect(page.locator('.earned')).toHaveText('+2 pts');
   await page.getByRole('button', { name: 'Back to board' }).click();
   await checkReturnFlip(page, 3, 'Q', seat);
   await expect(panel.locator('.ai-count')).toHaveText('0');
+  await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '2');
+  await expect(panel.locator('.score-gain')).toHaveText('+2');
 });
 
 test('The selected card flips in place, then the back expands to the viewport', async ({ page }) => {

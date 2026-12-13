@@ -217,24 +217,20 @@ export function aiResult(exempt) {
     ${exempt ? '' : retakePrompt}
   </section>${backToBoard}`;
 }
-export function skippedTest() {
-  return `<section class="result-card event-result">
-    <header class="result-heading correct"><span class="judgment">${icon('check')}</span><h1>Test skipped</h1></header>
-  </section>${backToBoard}`;
-}
-export function feedback(quiz, value) {
+export function feedback(quiz) {
   const format = formats[quiz.question.type];
   const selected =
     !quiz.correct &&
     !quiz.timedOut &&
-    format.options?.(quiz.question).find((option) => option.value === value);
+    format.options?.(quiz.question).find((option) => option.value === quiz.value);
   const status = quiz.timedOut ? 'timeout' : quiz.correct ? 'correct' : 'incorrect';
   const symbol = { timeout: 'clock', correct: 'check', incorrect: 'close' }[status];
   return `<section class="result-card"><header class="result-heading ${status}">
-    <span class="judgment">${icon(symbol)}</span><h1>${quiz.timedOut ? 'Time’s up' : quiz.correct ? 'Correct!' : 'Incorrect'}</h1>
+    <span class="judgment">${quiz.autoPass ? '<b>AI</b>' : icon(symbol)}</span><h1>${quiz.timedOut ? 'Time’s up' : quiz.correct ? 'Correct!' : 'Incorrect'}</h1>
     ${quiz.correct ? `<span class="earned">+${quiz.awarded} pts</span>` : ''}</header>
     ${quiz.correct ? '' : retakePrompt}
     <div class="explanation">${selected ? `<div class="submitted-answer"><small>Your answer</small><p>${e(selected.label)}</p></div>` : ''}
+      ${quiz.autoPass ? `<div class="submitted-answer"><small>${e(quiz.genre.name)}</small><p>${e(quiz.question.prompt)}</p></div>` : ''}
       <small>Correct answer</small><h2>${e(format.correctText(quiz.question))}</h2>
       ${quiz.question.explanation ? '<p>' + e(quiz.question.explanation) + '</p>' : ''}</div>
     <div class="quiz-score"><span>Score</span><strong>${quiz.awarded ? quiz.scoreBefore + ' → ' : ''}${quiz.scoreAfter} pts</strong></div></section>

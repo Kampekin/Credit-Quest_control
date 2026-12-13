@@ -117,12 +117,13 @@ async function spin() {
     if (stamp !== epoch) return;
     currentDraw = drawGenres(repository.pool(), state.used, state.history.at(-1)?.questionId);
     const { genres, index } = currentDraw;
+    const { autoPass } = state.quiz;
     const winner = genres[index];
     const { rows, stop } = reelRows(genres, index);
     const inner = `<h1>Category draw</h1><div class="reel-window" aria-hidden="true">
       <div class="reel-track">${rows.map((g) => '<div class="reel-row">' + ui.genreLabel(g) + '</div>').join('')}</div>
       <div class="reel-marker"></div></div><span class="sr-only spin-status" role="status">Drawing category</span>
-      <button class="primary" data-act="question" disabled>Show question</button>`;
+      ${autoPass ? '<span class="ai-mark">AI</span>' : '<button class="primary" data-act="question" disabled>Show question</button>'}`;
     if (!(await quizView(inner))) return;
     const duration =
       genres.length === 1 || matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -133,11 +134,33 @@ async function spin() {
       if (stamp !== epoch) return;
       app.querySelector('.reel-window').classList.add('settled');
       app.querySelector('.spin-status').textContent = winner.name;
-      app.querySelector('[data-act="question"]').disabled = false;
+      if (autoPass) {
+        // Leave the selected category in view before revealing the automatic pass.
+        timer = setTimeout(() => {
+          if (stamp === epoch) run(openQuestion);
+        }, 800);
+      } else {
+        app.querySelector('[data-act="question"]').disabled = false;
+      }
     }, duration);
   } catch (error) {
     if (stamp !== epoch) return;
     await quizFailure(error.message);
+  }
+}
+async function openQuestion() {
+  if (state.screen !== 'roulette' || !currentDraw || rouletteError) return;
+  try {
+    selectQuestion(state, currentDraw, repository);
+  } catch {
+    await quizFailure('Could not read this question.');
+    return;
+  }
+  if (state.screen === 'feedback') {
+    await showFeedback(ui.feedback(state.quiz));
+  } else if (await quizView(ui.quizQuestion(state.quiz))) {
+    startQuestionClock(state.quiz);
+    refreshClock();
   }
 }
 async function quizFailure(text) {
@@ -158,7 +181,6 @@ async function launchEvent(id, panel, card) {
   await flipCard(app, panel, card);
   if (stamp !== epoch) return;
   if (state.screen === 'ai-draw') await spinAi(stamp);
-  else if (state.screen === 'feedback') await showFeedback(ui.skippedTest());
   else await spin();
 }
 async function spinAi(stamp) {
@@ -289,18 +311,7 @@ async function handleClick(event) {
   if (act === 'return') return returnToBoard();
   if (state.screen === 'roulette') {
     if (act === 'retry' && rouletteError) await spin();
-    if (act === 'question' && currentDraw && !rouletteError) {
-      try {
-        selectQuestion(state, currentDraw, repository);
-      } catch {
-        await quizFailure('Could not read this question.');
-        return;
-      }
-      if (await quizView(ui.quizQuestion(state.quiz))) {
-        startQuestionClock(state.quiz);
-        refreshClock();
-      }
-    }
+    if (act === 'question') await openQuestion();
     return;
   }
   if (state.screen === 'question' && answer !== undefined) {
@@ -325,7 +336,7 @@ async function returnToBoard() {
 async function resolveAnswer(value) {
   if (!submitAnswer(state, value)) return;
   clearTimeout(timer);
-  await showFeedback(ui.feedback(state.quiz, state.history.at(-1).value));
+  await showFeedback(ui.feedback(state.quiz));
 }
 async function showFeedback(inner) {
   if (await quizView(inner)) {
