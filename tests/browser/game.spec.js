@@ -35,6 +35,7 @@ async function trackFullscreen(page) {
 }
 test('タイトルの表示、人数と座席の交換、名前の検証', async ({ page }) => {
   await page.goto(base);
+  await expect(page.getByRole('button', { name: 'New game' })).toHaveCSS('background-color', 'rgb(81, 115, 182)');
   await expect(page.getByRole('button', { name: /how to play/i })).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText(/3–6 players|pts to finish/);
   await setup(page, 5);
@@ -257,7 +258,7 @@ async function useQuestion(page, seconds, reward) {
   db.close();
   await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ body: bytes }));
 }
-test('SQL reward updates the score once and animates the returning ring', async ({ page }) => {
+test('SQL reward updates the score once and animates the returning gauge', async ({ page }) => {
   await useQuestion(page, 45, 7);
   await board(page, 4);
   const panel = page.locator('[data-player="4"]');
@@ -273,7 +274,7 @@ test('SQL reward updates the score once and animates the returning ring', async 
   await expect(page.locator('.quiz-score strong')).toHaveText('0 → 7 pts');
   await page.getByRole('button', { name: 'Back to board' }).click();
   await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '7');
-  const arc = panel.locator('.gauge-fill circle');
+  const arc = panel.locator('.gauge-fill path');
   await expect
     .poll(() => arc.evaluate((el) => el.getAnimations().some((a) => a.playState === 'running')))
     .toBe(true);
@@ -369,6 +370,44 @@ test('Quiz controls fit both iPad orientations and the countdown bar tracks the 
   expect(ratio).toBeGreaterThan(0);
   expect(ratio).toBeLessThan(0.5);
 });
+test('半円ゲージの下で加減点でき、元のボタン位置は空白のままになる', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await board(page, 6);
+  const panel = page.locator('.near .player-panel').first();
+  const gauge = panel.getByRole('progressbar');
+  const plus = panel.locator('.plus');
+  const minus = panel.locator('.minus');
+  await expect(minus).toBeDisabled();
+  await plus.evaluate((button) => {
+    for (let i = 0; i < 31; i++) button.click();
+  });
+  await expect(gauge).toHaveAttribute('aria-valuenow', '62');
+  await expect(gauge.locator('path')).toHaveCSS('stroke-dashoffset', '50px');
+  await minus.click();
+  await expect(gauge).toHaveAttribute('aria-valuenow', '60');
+  await plus.evaluate((button) => {
+    for (let i = 0; i < 32; i++) button.click();
+  });
+  await expect(plus).toBeDisabled();
+  await expect(panel.locator('.panel-controls')).toHaveText('Q');
+  for (const [width, height] of [[1180, 820], [820, 1180], [680, 680], [844, 390], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    const arc = await gauge.boundingBox();
+    const add = await plus.boundingBox();
+    const subtract = await minus.boundingBox();
+    const finish = await panel.locator('.goal-button').boundingBox();
+    const controls = await panel.locator('.panel-controls').boundingBox();
+    const swipe = await panel.locator('.swipe-track').boundingBox();
+    expect(arc.width / arc.height).toBeCloseTo(2, 2);
+    expect(add.y).toBeGreaterThan(arc.y + arc.height);
+    expect(subtract.y).toBeCloseTo(add.y);
+    expect(subtract.x).toBeGreaterThan(add.x + add.width);
+    expect(finish.y).toBeGreaterThan(add.y + add.height);
+    expect(swipe.y - controls.y).toBeGreaterThan(12);
+    expect(swipe.y + swipe.height).toBeLessThanOrEqual(controls.y + controls.height);
+  }
+});
+
 test('iPad Air touch targets fit in both orientations', async ({ page }) => {
   await board(page, 6);
   for (const [width, height] of [

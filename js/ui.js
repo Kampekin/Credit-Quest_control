@@ -72,12 +72,25 @@ export function board(state, names) {
       const seat = seats.find((s) => s.id === p.seat);
       return `<section class="seat-slot ${seat.row ? 'near' : 'far'}" style="${seatStyle(seat, 3)}" data-player="${p.id}"><div class="player-panel color-${p.color} ${isReversed(p, state.faceNear) ? 'reverse' : ''}">
       <header class="panel-band"><span class="player-number">PLAYER <b>${p.id}</b><i class="${p.id < 3 ? 'alt' : ''}"></i></span><span class="player-name" title="${e(names[i])}">${e(names[i])}</span></header>
-      <div class="panel-body"><div class="gauge" role="progressbar" aria-label="Points for player ${p.id}" aria-valuemin="0" aria-valuemax="${RULES.maxPoints}">
-      <svg class="gauge-fill" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44.3" pathLength="100" /></svg><div class="gauge-value"><strong></strong><span>pts</span></div><i class="score-ripple" aria-hidden="true"></i><b class="score-gain" aria-hidden="true"></b></div>
-      <div class="panel-controls"><div class="point-controls"><button class="plus" data-point="1" aria-label="Add ${RULES.pointStep} points to player ${p.id}">+${RULES.pointStep}</button><span>Points</span>
-      <button class="minus" data-point="-1" aria-label="Subtract ${RULES.pointStep} points from player ${p.id}">−${RULES.pointStep}</button></div>
-      <div class="swipe-track"><button class="q-knob" title="Swipe or press Enter" aria-label="Start quiz for player ${p.id}">Q<span class="knob-arrows"></span></button></div>
-      </div></div><button class="goal-button" data-act="goal" hidden>Finish ${icon('flag')}</button>
+      <div class="panel-body">
+        <div class="score-panel">
+          <div class="gauge" role="progressbar" aria-label="Points for player ${p.id}" aria-valuemin="0" aria-valuemax="${RULES.maxPoints}">
+            <svg class="gauge-fill" viewBox="0 0 100 50" aria-hidden="true">
+              <path d="M5.7 50 A44.3 44.3 0 0 1 94.3 50" pathLength="100" />
+            </svg>
+            <div class="gauge-value"><strong></strong><span>pts</span></div>
+            <i class="score-ripple" aria-hidden="true"></i><b class="score-gain" aria-hidden="true"></b>
+          </div>
+          <div class="point-controls">
+            <button class="plus" data-point="1" aria-label="Add ${RULES.pointStep} points to player ${p.id}">+${RULES.pointStep}</button>
+            <button class="minus" data-point="-1" aria-label="Subtract ${RULES.pointStep} points from player ${p.id}">−${RULES.pointStep}</button>
+          </div>
+          <button class="goal-button" data-act="goal" hidden>Finish ${icon('flag')}</button>
+        </div>
+        <div class="panel-controls">
+          <div class="swipe-track"><button class="q-knob" title="Swipe or press Enter" aria-label="Start quiz for player ${p.id}">Q<span class="knob-arrows"></span></button></div>
+        </div>
+      </div>
     </div></section>`;
     })
     .join(
@@ -87,7 +100,7 @@ export function board(state, names) {
 }
 export function updatePanel(slot, player, order, gain = 0) {
   const gauge = slot.querySelector('.gauge');
-  const arc = gauge.querySelector('circle');
+  const arc = gauge.querySelector('.gauge-fill path');
   stopScoreCount(gauge);
   const offset = (points) => 100 * (1 - points / RULES.maxPoints);
   const previous = gauge.hasAttribute('aria-valuenow')
