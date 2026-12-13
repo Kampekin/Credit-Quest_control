@@ -20,11 +20,10 @@ export function title() {
   return (
     header() +
     `<main class="home wrap"><section class="hero">
-    <div class="hero-copy"><span class="hero-category">${icon('cap')}Campus board game</span>
+      <span class="hero-category">${icon('cap')}Campus board game</span>
       <h1>Credit <span>Quest<span class="title-dot">.</span></span></h1>
       ${nextButton('setup', 'New game')}
-    </div><div class="hero-art"><img src="./assets/art/campus.webp" alt="Campus game board with pawns and dice" fetchpriority="high"></div>
-  </section></main>`
+    </section></main>`
   );
 }
 function seatStyle(s, nearRow = 2) {
@@ -131,7 +130,8 @@ export function updatePanel(slot, player, order, gain = 0) {
   const previous = gauge.hasAttribute('aria-valuenow')
     ? Number(gauge.getAttribute('aria-valuenow'))
     : player.points - gain;
-  if (!gauge.hasAttribute('aria-valuenow')) {
+  // A returning card was just reattached. Lay out its old score before transitioning.
+  if (!gauge.hasAttribute('aria-valuenow') || gain > 0) {
     arc.style.transition = 'none';
     arc.style.strokeDashoffset = offset(player.points - gain);
     arc.getBoundingClientRect();

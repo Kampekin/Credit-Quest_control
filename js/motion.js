@@ -85,8 +85,19 @@ export function showEventGain(count) {
   gain.animate(frames, 760).onfinish = () => slider.classList.remove('gaining');
 }
 
-// Keep the original panel as the front face until its back covers the viewport.
-export async function flipToQuiz(app, panel) {
+// Measure the current seat on both trips, including after a change of orientation.
+export async function flipCard(app, panel, label, outgoing = null) {
+  const slot = panel.closest('.seat-slot');
+  const board = slot.closest('.game-board');
+  const returning = Boolean(outgoing);
+  const reduced = reduceMotion();
+  if (returning && reduced) {
+    // Fade out over the intact board, keeping the player's panel at its normal size.
+    outgoing.inert = true;
+    app.append(outgoing);
+    outgoing.animate([{ opacity: 1 }, { opacity: 0 }], 140).onfinish = () => outgoing.remove();
+    return;
+  }
   const rect = panel.getBoundingClientRect();
   const radius = getComputedStyle(panel).borderRadius;
   const frame = document.createElement('div');
@@ -96,18 +107,32 @@ export async function flipToQuiz(app, panel) {
   const back = document.createElement('div');
   back.className = 'flip-back';
   const mark = document.createElement('b');
-  mark.textContent = 'Q';
+  mark.textContent = label;
   mark.classList.toggle('reverse', panel.classList.contains('reverse'));
   back.append(mark);
-  panel.closest('.game-board').inert = true;
+  if (returning) back.append(outgoing);
+  board.inert = true;
   frame.append(panel, back);
   app.append(frame);
 
-  if (reduceMotion()) {
+  if (reduced) {
     panel.hidden = true;
-    await frame.animate([{ opacity: 0 }, { opacity: 1 }], 140).finished.catch(() => {});
+    await back.animate([{ opacity: 0 }, { opacity: 1 }], 140).finished.catch(() => {});
     return;
   }
+  if (returning) outgoing.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+  await turnCard(frame, panel, back, rect, radius, returning);
+  if (returning) {
+    slot.append(panel);
+    frame.remove();
+    board.inert = false;
+  }
+}
+
+async function turnCard(frame, panel, back, rect, radius, returning) {
+  const direction = returning ? 'reverse' : 'normal';
+  const duration = returning ? 780 : 1000;
+  const turn = duration * 0.26;
   const start = {
     left: rect.left + 'px',
     top: rect.top + 'px',
@@ -126,9 +151,11 @@ export async function flipToQuiz(app, panel) {
       { transform: 'perspective(1100px) rotateY(90deg)' + orientation, opacity: 0 }
     ],
     {
-      duration: 260,
+      duration: turn,
+      direction,
+      delay: returning ? duration - turn : 0,
       easing: 'ease-in',
-      fill: 'forwards'
+      fill: returning ? 'backwards' : 'forwards'
     }
   );
   const backTurn = back.animate(
@@ -137,11 +164,11 @@ export async function flipToQuiz(app, panel) {
       { opacity: 1, offset: 0.02 },
       { transform: 'perspective(1100px) rotateY(0deg)', opacity: 1 }
     ],
-    { delay: 260, duration: 260, easing: 'ease-out', fill: 'both' }
+    { delay: returning ? duration - turn * 2 : turn, duration: turn, direction, easing: 'ease-out', fill: 'both' }
   );
   const expand = frame.animate(
-    [start, { ...start, offset: 0.52, easing: 'cubic-bezier(.3,.05,.18,1)' }, full],
-    { duration: 1000, fill: 'both' }
+    [start, { ...start, offset: (turn * 2) / duration, easing: 'cubic-bezier(.3,.05,.18,1)' }, full],
+    { duration, direction, fill: 'both' }
   );
   await Promise.allSettled([frontTurn.finished, backTurn.finished, expand.finished]);
 }

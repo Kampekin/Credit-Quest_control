@@ -38,7 +38,7 @@ HTML、CSS、Vanilla JavaScriptのESモジュールで画面表示とルール�
 | --- | --- |
 | `index.html`, `css/styles.css` | エントリーポイントとレスポンシブ表示 |
 | `js/` | 状態管理、暗号、得点、座席、クイズ、ルーレット、SQLite、UI |
-| `assets/` | Figma素材、タイトルイラスト、アイコン、フォント、sql.jsのJS・WASM、ライセンス |
+| `assets/` | Figma素材、アイコン、フォント、sql.jsのJS・WASM、ライセンス |
 | `data/` | SQLiteファイル、構築SQL、編集可能なサンプル問題 |
 | `scripts/` | データベース構築、依存アセットの同期、公開ファイルの生成 |
 | `server.js`, `package.json`, `package-lock.json` | ローカルサーバー、コマンド、依存バージョン |

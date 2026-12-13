@@ -44,6 +44,8 @@ async function trackFullscreen(page) {
 }
 test('タイトルの表示、人数と座席の交換、名前の検証', async ({ page }) => {
   await page.goto(base);
+  await expect(page.locator('.hero img')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Credit Quest.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New game' })).toHaveCSS('background-color', 'rgb(81, 115, 182)');
   await expect(page.getByRole('button', { name: /how to play/i })).toHaveCount(0);
   await expect(page.locator('main')).not.toContainText(/3–6 players|pts to finish/);
@@ -395,6 +397,7 @@ test('AI抽選の免除は次のQで1回使い、落選時はRetakeZoneへ案内
   await drag(page, far.locator('.ai-knob'), 0, -100);
   await expect(page.locator('.quiz-card.reverse .retake-prompt')).toContainText('Go to RetakeZone');
   await page.getByRole('button', { name: 'Back to board' }).click();
+  await expect(page.locator('.game-board')).toHaveJSProperty('inert', false);
   for (const remaining of [1, 0]) {
     await drag(page, near.locator('.q-knob'), 85, 0);
     await expect(page.getByRole('heading', { name: 'Test skipped' })).toBeVisible();
@@ -678,6 +681,61 @@ test('1人がFinishしてから途中終了すると全員の結果を表示す�
   await page.getByRole('button', { name: 'Home' }).click();
   await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
 });
+async function checkReturnFlip(page, player, mark, seat) {
+  const frame = page.locator('.flip-frame');
+  const result = await frame.evaluate((node) => {
+    const panel = node.querySelector('.player-panel');
+    const back = node.querySelector('.flip-back');
+    const [resize] = node.getAnimations();
+    const animations = [resize, ...back.getAnimations(), ...panel.getAnimations()];
+    const duration = resize.effect.getTiming().duration;
+    const seek = (fraction) => {
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = duration * fraction;
+      }
+      return node.getBoundingClientRect().toJSON();
+    };
+    const start = seek(0);
+    const end = seek(0.6);
+    const label = back.querySelector('b').textContent;
+    const number = panel.querySelector('.player-number').textContent;
+    seek(0.84);
+    const turning = getComputedStyle(panel).transform;
+    for (const animation of animations) animation.finish();
+    return { start, end, label, number, turning };
+  });
+  expect(result.number).toContain('PLAYER ' + player);
+  expect(result.label).toBe(mark);
+  expect(result.turning).toMatch(/^matrix3d/);
+  expect(result.start.width).toBeCloseTo(page.viewportSize().width, 0);
+  expect(result.start.height).toBeCloseTo(page.viewportSize().height, 0);
+  for (const key of ['x', 'y', 'width', 'height']) expect(result.end[key]).toBeCloseTo(seat[key], 0);
+  await expect(frame).toHaveCount(0);
+  await expect(page.locator('.game-board')).toHaveJSProperty('inert', false);
+}
+
+test('AI抽選の往復で本人のカードが裏返り、復帰後に免除が増える', async ({ page }) => {
+  await board(page, 4);
+  await page.evaluate(() => { Math.random = () => 0.25; });
+  const panel = page.locator('[data-player="3"] .player-panel');
+  const seat = await panel.boundingBox();
+  await drag(page, panel.locator('.ai-knob'), 0, 90);
+  await expect(page.locator('.flip-frame .flip-back > b')).toHaveText('AI');
+  await expect(page.locator('.flip-frame .player-number')).toContainText('PLAYER 3');
+  await expect(page.locator('.ai-draw')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Test exemption' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await checkReturnFlip(page, 3, 'AI', seat);
+  await expect(panel.locator('.ai-count')).toHaveText('1');
+  await expect(panel.locator('.ai-count + .event-gain')).toHaveCSS('opacity', '1');
+  await panel.locator('.q-knob').press('Enter');
+  await expect(page.getByRole('heading', { name: 'Test skipped' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await checkReturnFlip(page, 3, 'Q', seat);
+  await expect(panel.locator('.ai-count')).toHaveText('0');
+});
+
 test('The selected card flips in place, then the back expands to the viewport', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await useQuestion(page, 0, 7);
@@ -722,6 +780,12 @@ test('The selected card flips in place, then the back expands to the viewport', 
   expect(frames.last.height).toBeCloseTo(frames.height, 0);
   await expect(page.getByRole('button', { name: 'Show question' })).toBeEnabled();
   await expect(page.locator('.quiz-card')).toHaveClass(/reverse/);
+  await page.getByRole('button', { name: 'Show question' }).click();
+  await page.getByRole('button', { name: 'A Library' }).click();
+  await page.getByRole('button', { name: 'Back to board' }).click();
+  await checkReturnFlip(page, 1, 'Q', source);
+  await expect(panel).toHaveClass(/reverse/);
+  await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '7');
 });
 
 test('Results return after ten seconds and the reward is applied once', async ({ page }) => {
@@ -740,6 +804,7 @@ test('Results return after ten seconds and the reward is applied once', async ({
   await page.clock.fastForward(9000);
   await expect(page.locator('.return-count')).toHaveText('1s');
   await page.clock.fastForward(1000);
+  await expect(page.locator('.flip-frame .flip-back > b')).toHaveText('Q');
   await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '124');
   await expect(panel.locator('.score-gain')).toHaveText('+4');
   const total = panel.locator('.gauge-value strong');

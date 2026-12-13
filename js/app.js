@@ -9,7 +9,7 @@ import {
 import { reelRows, spinReel } from './roulette.js';
 import { enterGameFullscreen, leaveGameFullscreen } from './fullscreen.js';
 import { bindSwipe } from './swipe.js';
-import { flipToQuiz, showEventGain } from './motion.js';
+import { flipCard, showEventGain } from './motion.js';
 import * as ui from './ui.js';
 
 const app = document.querySelector('#app');
@@ -52,8 +52,8 @@ function render() {
   if (screen === 'setup') app.innerHTML = ui.setup(state.draft, state.faceNear);
   if (screen === 'results') app.innerHTML = ui.results(state.results);
 }
-function enterScreen() {
-  window.scrollTo(0, 0);
+function enterScreen(scrollY = 0) {
+  window.scrollTo(0, scrollY);
   const heading = app.querySelector('h1,main');
   if (heading) {
     heading.tabIndex = -1;
@@ -64,12 +64,14 @@ async function renderBoard(reward = null) {
   const stamp = ++epoch;
   const names = await Promise.all(state.players.map((p) => state.vault.open(p.secret)));
   if (stamp !== epoch) return;
+  const outgoing = app.querySelector('.quiz-stage');
   document.body.dataset.screen = 'board';
   app.innerHTML = ui.board(state, names);
   for (const slot of app.querySelectorAll('.seat-slot')) {
     const player = state.players.find((p) => p.id === Number(slot.dataset.player));
-    ui.updatePanel(slot, player, state.finishOrder, reward?.playerId === player.id ? reward.awarded : 0);
-    if (reward?.playerId === player.id && reward.exempt) showEventGain(slot.querySelector('.ai-count'));
+    // Keep the original score on the card until its face is visible again.
+    const gained = reward?.playerId === player.id && reward.awarded > 0;
+    ui.updatePanel(slot, gained ? { ...player, points: reward.scoreBefore } : player, state.finishOrder);
     const reversed = isReversed(player, state.faceNear);
     bindSwipe(slot.querySelector('.paper-track'), reversed, () => {
       if (!collectPaper(state, player.id)) return;
@@ -77,15 +79,23 @@ async function renderBoard(reward = null) {
       count.textContent = player.pastPapers;
       showEventGain(count);
     });
-    bindSwipe(slot.querySelector('.ai-track'), reversed, () => run(() => launchAiDraw(player.id)));
-    bindSwipe(slot.querySelector('.swipe-track'), reversed, () =>
-      run(() => launchQuiz(player.id, slot.querySelector('.player-panel')))
-    );
+    const panel = slot.querySelector('.player-panel');
+    bindSwipe(slot.querySelector('.ai-track'), reversed, () => run(() => launchEvent(player.id, panel, 'AI')));
+    bindSwipe(slot.querySelector('.swipe-track'), reversed, () => run(() => launchEvent(player.id, panel, 'Q')));
   }
-  enterScreen();
-  if (reward?.awarded > 0 || reward?.exempt) {
-    app.querySelector('[data-player="' + reward.playerId + '"]').scrollIntoView({ block: 'nearest' });
+  if (reward) {
+    const slot = app.querySelector('[data-player="' + reward.playerId + '"]');
+    window.scrollTo(0, reward.scrollY);
+    slot.scrollIntoView({ block: 'nearest' });
+    await flipCard(app, slot.querySelector('.player-panel'), reward.card, outgoing);
+    if (stamp !== epoch) return;
+    if (reward.awarded > 0) {
+      const player = state.players.find((p) => p.id === reward.playerId);
+      ui.updatePanel(slot, player, state.finishOrder, reward.awarded);
+    }
+    if (reward.exempt) showEventGain(slot.querySelector('.ai-count'));
   }
+  enterScreen(reward ? window.scrollY : 0);
 }
 async function quizView(inner) {
   const stamp = epoch;
@@ -138,18 +148,20 @@ async function quizFailure(text) {
       '</p><div class="actions"><button class="secondary" data-act="retry">Retry</button><button class="primary" data-act="return">Back to board</button></div>'
   );
 }
-async function launchQuiz(id, panel) {
-  if (!beginQuiz(state, id)) return;
+async function launchEvent(id, panel, card) {
+  const begin = card === 'AI' ? beginAiDraw : beginQuiz;
+  if (!begin(state, id)) return;
   const stamp = ++epoch;
+  state.quiz.card = card;
+  state.quiz.scrollY = window.scrollY;
   message();
-  await flipToQuiz(app, panel);
+  await flipCard(app, panel, card);
   if (stamp !== epoch) return;
-  if (state.screen === 'feedback') await showFeedback(ui.skippedTest());
+  if (state.screen === 'ai-draw') await spinAi(stamp);
+  else if (state.screen === 'feedback') await showFeedback(ui.skippedTest());
   else await spin();
 }
-async function launchAiDraw(id) {
-  if (!beginAiDraw(state, id)) return;
-  const stamp = ++epoch;
+async function spinAi(stamp) {
   const { exempt } = state.quiz;
   const { rows, stop } = reelRows([true, false], exempt ? 0 : 1);
   if (!(await quizView(ui.aiDraw(rows)))) return;
@@ -302,7 +314,13 @@ async function returnToBoard() {
   cancelWork();
   state.quiz = null;
   state.screen = 'board';
-  await renderBoard(reward);
+  const active = state;
+  active.busy = true;
+  try {
+    await renderBoard(reward);
+  } finally {
+    active.busy = false;
+  }
 }
 async function resolveAnswer(value) {
   if (!submitAnswer(state, value)) return;
