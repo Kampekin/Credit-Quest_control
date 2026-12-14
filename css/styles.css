@@ -36,7 +36,6 @@ body {
 }
 h1,
 h2,
-h3,
 p {
   margin: 0;
 }
@@ -1611,10 +1610,6 @@ dialog {
 dialog::backdrop {
   background: #202e4966;
 }
-.wide {
-  width: 100%;
-  margin-top: 17px;
-}
 #notice {
   position: fixed;
   bottom: 18px;
@@ -1674,17 +1669,8 @@ dialog::backdrop {
   .hero {
     border-radius: 19px;
   }
-  .setup-layout {
-    grid-template-columns: 1fr;
-  }
-  .setup-side {
-    position: static;
-  }
   .subpage > h1 {
     font-size: 27px;
-  }
-  .footer {
-    font-size: 10px;
   }
   .results {
     width: calc(100% - 24px);
@@ -1716,7 +1702,6 @@ dialog::backdrop {
   .game-board {
     gap: 6px 0;
     padding: 4px 1vw;
-    min-height: 316px;
   }
   .player-panel {
     height: 100cqh;
@@ -1831,13 +1816,15 @@ dialog::backdrop {
     height: min(100cqh, 84cqw);
   }
 }
-@media (min-width: 680px) and (orientation: portrait) {
+@media (max-width: 680px), (orientation: portrait) {
   .setup-layout {
     grid-template-columns: 1fr;
   }
   .setup-side {
     position: static;
   }
+}
+@media (min-width: 680px) and (orientation: portrait) {
   .preview-board {
     max-width: 420px;
     margin-inline: auto;

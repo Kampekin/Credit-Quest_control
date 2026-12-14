@@ -12,8 +12,8 @@ export function escapeText(value) {
 }
 const e = escapeText;
 const act = (id, label, cls = 'primary') => `<button class="${cls}" data-act="${id}">${label}</button>`;
-export const nextButton = (id, label) => act(id, label + icon('arrow'));
-export function header() {
+const nextButton = (id, label) => act(id, label + icon('arrow'));
+function header() {
   return `<header class="topbar"><div class="bar-inner"><div class="brand"><img alt="" src="./assets/die.svg">Credit Quest</div></div></header>`;
 }
 export function title() {
@@ -141,11 +141,10 @@ export function updatePanel(slot, player, order, gain = 0) {
   const arc = gauge.querySelector('.gauge-fill path');
   stopScoreCount(gauge);
   const offset = (points) => 100 * (1 - points / RULES.maxPoints);
-  const previous = gauge.hasAttribute('aria-valuenow')
-    ? Number(gauge.getAttribute('aria-valuenow'))
-    : player.points - gain;
+  const lastValue = gauge.getAttribute('aria-valuenow');
+  const previous = lastValue === null ? player.points - gain : Number(lastValue);
   // A returning card was just reattached. Lay out its old score before transitioning.
-  if (!gauge.hasAttribute('aria-valuenow') || gain > 0) {
+  if (lastValue === null || gain > 0) {
     arc.style.transition = 'none';
     arc.style.strokeDashoffset = offset(player.points - gain);
     arc.getBoundingClientRect();
@@ -159,9 +158,7 @@ export function updatePanel(slot, player, order, gain = 0) {
   if (player.points > previous) showPointGain(gauge, player.points - previous, gain > 0);
   slot.querySelector('.plus').disabled = player.finished || player.points >= RULES.maxPoints;
   slot.querySelector('.minus').disabled = player.finished || player.points <= 0;
-  slot.querySelector('.q-knob').disabled = player.finished;
-  slot.querySelector('.paper-knob').disabled = player.finished;
-  slot.querySelector('.ai-knob').disabled = player.finished;
+  for (const button of slot.querySelectorAll('.panel-controls button')) button.disabled = player.finished;
   updateEventCounts(slot, player);
   const goal = slot.querySelector('.goal-button');
   goal.hidden = player.points < RULES.maxPoints;

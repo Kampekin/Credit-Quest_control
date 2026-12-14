@@ -2,15 +2,19 @@ const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matche
 
 const countFrames = new WeakMap();
 
+function cancelAnimations(nodes) {
+  for (const node of nodes) {
+    for (const animation of node.getAnimations()) animation.cancel();
+  }
+}
+
 export function stopScoreCount(gauge) {
   if (countFrames.has(gauge)) {
     cancelAnimationFrame(countFrames.get(gauge));
     countFrames.delete(gauge);
   }
   if (gauge.classList.contains('quiz-gain')) {
-    for (const node of gauge.querySelectorAll('.score-gain,.score-ripple')) {
-      for (const animation of node.getAnimations()) animation.cancel();
-    }
+    cancelAnimations(gauge.querySelectorAll('.score-gain,.score-ripple'));
   }
   gauge.classList.remove('quiz-gain');
 }
@@ -35,9 +39,7 @@ export function countQuizGain(gauge, label, before, after) {
 export function showPointGain(gauge, amount, quizReward = false) {
   const badge = gauge.querySelector('.score-gain');
   const ripple = gauge.querySelector('.score-ripple');
-  for (const node of [badge, ripple]) {
-    for (const animation of node.getAnimations()) animation.cancel();
-  }
+  cancelAnimations([badge, ripple]);
   badge.textContent = '+' + amount;
   if (reduceMotion()) {
     badge.animate([{ opacity: 1 }, { opacity: 1 }], quizReward ? 1700 : 750);
@@ -65,9 +67,7 @@ export function showPointGain(gauge, amount, quizReward = false) {
 export function showEventGain(count) {
   const slider = count.closest('.event-slider');
   const gain = slider.querySelector('.event-gain');
-  for (const node of [count, gain]) {
-    for (const animation of node.getAnimations()) animation.cancel();
-  }
+  cancelAnimations([count, gain]);
   slider.classList.add('gaining');
   const reduced = reduceMotion();
   if (!reduced) {

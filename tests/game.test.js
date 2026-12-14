@@ -41,7 +41,9 @@ test('上下限で連打しても値を保ち、到達者だけが一度ゴー�
   assert.equal(p.points, 0);
   assert.equal(recordGoal(s, 1), false);
   assert.deepEqual(s.finishOrder, []);
-  for (let i = 0; i < 100; i++) adjustPoints(s, 1, RULES.pointStep);
+  adjustPoints(s, 1, RULES.maxPoints - 1);
+  adjustPoints(s, 1, RULES.pointStep);
+  adjustPoints(s, 1, RULES.pointStep);
   assert.equal(p.points, 124);
   recordGoal(s, 1);
   recordGoal(s, 1);
@@ -56,15 +58,10 @@ test('クイズの二重開始・二重回答を防止し、回答履歴を一�
   assert.equal(beginQuiz(s, 3), false);
   adjustPoints(s, 2, 2);
   assert.equal(s.players[1].points, 0);
-  Object.assign(s.quiz, {
-    question: {
-      id: 1,
-      type: 'choice',
-      correctPoints: 2,
-      answer: { index: 1 },
-      choices: [{ position: 0 }, { position: 1 }]
-    }
-  });
+  s.quiz.question = {
+    id: 1, type: 'choice', correctPoints: 2, answer: { index: 1 },
+    choices: [{ position: 0 }, { position: 1 }]
+  };
   s.screen = 'question';
   assert.equal(submitAnswer(s, 4), false);
   assert.ok(submitAnswer(s, 1));
@@ -209,8 +206,9 @@ test('AIの自動正解でも上限までの得点だけを記録し、Finishで
   recordGoal(s, 1);
   assert.deepEqual(s.finishOrder, [1]);
 });
-test('終了時の集計は所持数と利用回数を区別し、実際の得点変化を全員共通の順序で残す', async () => {
+test('全員ゴール時に順位・イベント回数・得点履歴を集計し、終了時に個人情報を破棄する', async () => {
   const s = await createSession(makeDraft(3));
+  const secret = s.players[0].secret;
   adjustPoints(s, 1, -2);
   adjustPoints(s, 1, 2);
   adjustPoints(s, 2, 2);
@@ -239,16 +237,21 @@ test('終了時の集計は所持数と利用回数を区別し、実際の得�
   for (const id of [2, 1, 3]) {
     adjustPoints(s, id, 124);
     adjustPoints(s, id, 2);
-    recordGoal(s, id);
+    assert.equal(recordGoal(s, id), id === 3);
   }
   await finishSession(s);
+  assert.deepEqual(s.results.map((p) => p.id), [2, 1, 3]);
   const [second, first] = s.results;
   assert.deepEqual(first.scoreHistory, [[0, 0], [1, 2], [3, 0], [4, 3], [7, 124]]);
   assert.deepEqual(second.scoreHistory, [[0, 0], [2, 2], [5, 7], [6, 124]]);
   assert.deepEqual([first.aiDraws, first.aiWins, first.skips], [3, 2, 1]);
   assert.deepEqual([first.papersCollected, first.papersUsed], [2, 0]);
   assert.equal(s.players.length, 0);
+  assert.equal(s.vault, null);
+  assert.ok(secret.bytes.every((byte) => byte === 0));
+  const rows = s.results;
   discard(s);
+  assert.ok(rows.every((p) => p.name === ''));
   assert.deepEqual(s, newState());
 });
 test('途中終了ではFinish順にだけ順位を付け、残りは得点順で集計する', async () => {
@@ -282,28 +285,6 @@ test('AES-GCMは同名でも異なるIVを使い、鍵破棄・暗号化失敗�
   vault.dispose();
   await assert.rejects(vault.seal('テスト名'), /secure/);
   await assert.rejects(createVault({}), /secure/);
-});
-test('全員のゴール順を確定し、結果を閉じると名前・鍵・履歴を破棄する', async () => {
-  const s = await createSession(makeDraft(3));
-  const first = s.players[0].secret;
-  for (const id of [2, 3, 1]) {
-    adjustPoints(s, id, 124);
-    assert.equal(recordGoal(s, id), id === 1);
-  }
-  await finishSession(s);
-  assert.deepEqual(
-    s.results.map((p) => p.id),
-    [2, 3, 1]
-  );
-  assert.equal(s.vault, null);
-  assert.equal(
-    first.bytes.every((byte) => byte === 0),
-    true
-  );
-  const rows = s.results;
-  discard(s);
-  assert.ok(rows.every((p) => p.name === ''));
-  assert.deepEqual(s, newState());
 });
 test('Answers and timeouts share one deadline and one capped award', async () => {
   const s = await createSession(makeDraft(3));

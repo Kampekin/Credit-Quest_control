@@ -9,8 +9,6 @@ const paths = {
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   back: '<path d="M20 12H5m6-6-6 6 6 6"/>',
   tablet: '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M17.5 11v2"/>',
-  lock: '<rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>',
-  quiz: '<rect x="5" y="3" width="15" height="17" rx="3"/><path d="M2 8v11a4 4 0 0 0 4 4m4-15a2.6 2.6 0 1 1 4.6 1.8c-1 .9-2.1 1.1-2.1 3m0 3h.01"/>',
   points:
     '<ellipse cx="10" cy="7" rx="7" ry="3.2"/><path d="M3 7v4c0 1.8 3.2 3.2 7 3.2m7-7v3M3 11v4c0 1.8 3.2 3.2 7 3.2"/><ellipse cx="16" cy="14" rx="5.5" ry="2.7"/><path d="M10.5 14v4c0 1.5 2.5 2.7 5.5 2.7s5.5-1.2 5.5-2.7v-4"/>',
   cap: '<path d="m2 9 10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5m4-2v7"/>',

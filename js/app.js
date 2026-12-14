@@ -252,15 +252,6 @@ async function start() {
     state.busy = false;
   }
 }
-async function goal(id, slot) {
-  const ended = recordGoal(state, id);
-  ui.updatePanel(
-    slot,
-    state.players.find((p) => p.id === id),
-    state.finishOrder
-  );
-  if (ended) await showResults();
-}
 async function showResults() {
   state.busy = true;
   const active = state;
@@ -329,16 +320,12 @@ async function handleClick(event) {
     return;
   }
   const slot = button.closest('.seat-slot');
-  if (state.screen === 'board' && slot) {
+  if (state.screen === 'board' && slot && (point || act === 'goal')) {
     const id = Number(slot.dataset.player);
-    if (point) {
-      adjustPoints(state, id, Number(point) * RULES.pointStep);
-      ui.updatePanel(
-        slot,
-        state.players.find((p) => p.id === id),
-        state.finishOrder
-      );
-    } else if (act === 'goal') await goal(id, slot);
+    if (point) adjustPoints(state, id, Number(point) * RULES.pointStep);
+    const ended = act === 'goal' && recordGoal(state, id);
+    ui.updatePanel(slot, state.players.find((p) => p.id === id), state.finishOrder);
+    if (ended) await showResults();
     return;
   }
   if (act === 'return') return returnToBoard();
