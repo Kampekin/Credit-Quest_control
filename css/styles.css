@@ -422,6 +422,23 @@ body[data-screen='board'],
 #stop-dialog .danger {
   background: #963f32;
 }
+#count-dialog {
+  width: min(360px, 92%);
+  padding: 24px 16px;
+  text-align: center;
+}
+#count-title {
+  font-size: 20px;
+}
+#count-change {
+  margin: 12px 0 20px;
+  color: var(--muted);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+#count-dialog button {
+  padding-inline: 16px;
+}
 .return-count {
   font-variant-numeric: tabular-nums;
   border-left: 1px solid #ffffff60;
@@ -651,6 +668,9 @@ body[data-screen='board'],
   min-height: 0;
 }
 .event-count {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
   display: flex;
   align-items: center;
   justify-content: center;

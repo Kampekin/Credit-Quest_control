@@ -1,5 +1,38 @@
 import { RULES } from './config.js';
 
+export function bindCountHold(count, activate) {
+  let press;
+  function cancel() {
+    clearTimeout(press?.timer);
+    press = null;
+  }
+  count.addEventListener('pointerdown', (event) => {
+    if (press || event.button !== 0 || count.getAttribute('aria-disabled') === 'true') return;
+    const { pointerId, clientX, clientY } = event;
+    count.setPointerCapture(pointerId);
+    const timer = setTimeout(() => {
+      press = null;
+      if (count.isConnected && !document.hidden) activate();
+    }, RULES.countHoldDuration);
+    press = { pointerId, clientX, clientY, timer };
+  });
+  count.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== press?.pointerId) return;
+    if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > 10) cancel();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    count.addEventListener(type, (event) => {
+      if (event.pointerId === press?.pointerId) cancel();
+    });
+  }
+  count.addEventListener('contextmenu', (event) => event.preventDefault());
+  count.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    if (!event.repeat) activate();
+  });
+}
+
 export function bindSwipe(track, reversed, activate) {
   const knob = track.querySelector('button');
   const vertical = track.dataset.axis === 'y';

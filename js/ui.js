@@ -64,9 +64,7 @@ export function setup(players, faceNear) {
     ${nextButton('start', 'Start game')}</aside></div></main>`
   );
 }
-function eventControls(player) {
-  const { id, pastPapers, exemptions } = player;
-  const exempt = exemptions > 0;
+function eventControls({ id }) {
   return `<div class="panel-controls" role="group" aria-label="Events for player ${id}">
     <div class="events-title">Events</div>
     <div class="event-sliders">
@@ -74,22 +72,38 @@ function eventControls(player) {
         <div class="event-track paper-track" data-axis="y">
           <button class="paper-knob" title="Past paper" aria-label="Collect a past paper for player ${id}">${icon('document')}</button>
         </div>
-        <output class="event-count paper-count" aria-label="Past papers for player ${id}">${pastPapers}</output>
+        <output class="event-count paper-count" data-stock="pastPapers" role="button" aria-haspopup="dialog" aria-label="Past papers for player ${id}"></output>
         <b class="event-gain" aria-hidden="true">+1</b>
       </div>
       <div class="event-slider">
         <div class="event-track ai-track" data-axis="y">
           <button class="ai-knob" title="AI draw" aria-label="AI draw for player ${id}">AI</button>
         </div>
-        <output class="event-count ai-count" aria-label="Test exemptions for player ${id}">${exemptions}</output>
+        <output class="event-count ai-count" data-stock="exemptions" role="button" aria-haspopup="dialog" aria-label="Test exemptions for player ${id}"></output>
         <b class="event-gain" aria-hidden="true">+1</b>
       </div>
     </div>
-    <div class="swipe-track${exempt ? ' exempt' : ''}">
-      <button class="q-knob" aria-label="${exempt ? 'Use test exemption' : 'Start quiz'} for player ${id}">Q</button>
-      ${exempt ? '<span class="skip-label">Skip</span>' : ''}
+    <div class="swipe-track">
+      <button class="q-knob">Q</button>
     </div>
   </div>`;
+}
+export function updateEventCounts(slot, player) {
+  for (const count of slot.querySelectorAll('.event-count')) {
+    const value = player[count.dataset.stock];
+    const disabled = player.finished || value === 0;
+    if (count.textContent !== String(value)) count.textContent = value;
+    count.tabIndex = disabled ? -1 : 0;
+    count.setAttribute('aria-disabled', disabled);
+  }
+  const exempt = player.exemptions > 0;
+  const track = slot.querySelector('.swipe-track');
+  track.classList.toggle('exempt', exempt);
+  track.querySelector('.q-knob').setAttribute('aria-label',
+    `${exempt ? 'Use test exemption' : 'Start quiz'} for player ${player.id}`);
+  const label = track.querySelector('.skip-label');
+  if (exempt && !label) track.insertAdjacentHTML('beforeend', '<span class="skip-label">Skip</span>');
+  if (!exempt) label?.remove();
 }
 export function board(state, names) {
   const seats = seatsFor(state.players.length);
@@ -148,6 +162,7 @@ export function updatePanel(slot, player, order, gain = 0) {
   slot.querySelector('.q-knob').disabled = player.finished;
   slot.querySelector('.paper-knob').disabled = player.finished;
   slot.querySelector('.ai-knob').disabled = player.finished;
+  updateEventCounts(slot, player);
   const goal = slot.querySelector('.goal-button');
   goal.hidden = player.points < RULES.maxPoints;
   goal.disabled = player.finished;

@@ -17,6 +17,14 @@
   <body>
     <div id="app"></div>
     <div id="notice" role="alert" hidden></div>
+    <dialog id="count-dialog" aria-labelledby="count-title" aria-describedby="count-change">
+      <h2 id="count-title"></h2>
+      <p id="count-change"></p>
+      <form method="dialog" class="actions">
+        <button value="cancel" class="secondary" autofocus>Cancel</button>
+        <button value="remove" class="primary">Remove 1</button>
+      </form>
+    </dialog>
     <dialog id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-description">
       <h2 id="stop-title">End this game?</h2>
       <p id="stop-description"></p>

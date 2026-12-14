@@ -4,17 +4,18 @@ import { newState, createSession, discard, finishSession } from './state.js';
 import { adjustPoints, recordGoal } from './game.js';
 import { database } from './database.js';
 import {
-  beginAiDraw, beginQuiz, collectPaper, drawGenres, selectQuestion, startQuestionClock, submitAnswer
+  beginAiDraw, beginQuiz, collectPaper, drawGenres, removeOne, selectQuestion, startQuestionClock, submitAnswer
 } from './quiz.js';
 import { reelRows, spinReel } from './roulette.js';
 import { enterGameFullscreen, leaveGameFullscreen } from './fullscreen.js';
-import { bindSwipe } from './swipe.js';
+import { bindCountHold, bindSwipe } from './swipe.js';
 import { flipCard, showEventGain } from './motion.js';
 import * as ui from './ui.js';
 
 const app = document.querySelector('#app');
 const notice = document.querySelector('#notice');
 const stopDialog = document.querySelector('#stop-dialog');
+const countDialog = document.querySelector('#count-dialog');
 let state = newState();
 let epoch = 0;
 let timer;
@@ -41,6 +42,7 @@ function goHome() {
   cancelWork();
   void leaveGameFullscreen();
   stopDialog.close();
+  countDialog.close('cancel');
   discard(state);
   state = newState();
   render();
@@ -60,6 +62,23 @@ function enterScreen(scrollY = 0) {
     heading.focus({ preventScroll: true });
   }
 }
+function confirmRemoval(slot, player, stock) {
+  if (state.screen !== 'board' || state.busy || player.finished || player[stock] <= 0 ||
+      stopDialog.open || countDialog.open) return;
+  const active = state;
+  const label = stock === 'pastPapers' ? 'Past papers' : 'AI exemptions';
+  countDialog.querySelector('#count-title').textContent = `Player ${player.id} · ${label}`;
+  countDialog.querySelector('#count-change').textContent = `${player[stock]} → ${player[stock] - 1}`;
+  countDialog.classList.toggle('reverse', isReversed(player, state.faceNear));
+  countDialog.returnValue = '';
+  countDialog.showModal();
+  active.busy = true;
+  countDialog.addEventListener('close', () => {
+    active.busy = false;
+    if (state !== active || countDialog.returnValue !== 'remove') return;
+    if (removeOne(state, player.id, stock)) ui.updateEventCounts(slot, player);
+  }, { once: true });
+}
 async function renderBoard(reward = null) {
   const stamp = ++epoch;
   const names = await Promise.all(state.players.map((p) => state.vault.open(p.secret)));
@@ -73,11 +92,13 @@ async function renderBoard(reward = null) {
     const gained = reward?.playerId === player.id && reward.awarded > 0;
     ui.updatePanel(slot, gained ? { ...player, points: reward.scoreBefore } : player, state.finishOrder);
     const reversed = isReversed(player, state.faceNear);
+    for (const count of slot.querySelectorAll('.event-count')) {
+      bindCountHold(count, () => confirmRemoval(slot, player, count.dataset.stock));
+    }
     bindSwipe(slot.querySelector('.paper-track'), reversed, () => {
       if (!collectPaper(state, player.id)) return;
-      const count = slot.querySelector('.paper-count');
-      count.textContent = player.pastPapers;
-      showEventGain(count);
+      ui.updateEventCounts(slot, player);
+      showEventGain(slot.querySelector('.paper-count'));
     });
     const panel = slot.querySelector('.player-panel');
     bindSwipe(slot.querySelector('.ai-track'), reversed, () => run(() => launchEvent(player.id, panel, 'AI')));

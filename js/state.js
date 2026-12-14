@@ -44,9 +44,11 @@ export async function createSession(draft, faceNear = false) {
         scoreHistory: [[0, RULES.initialPoints]],
         pastPapers: 0,
         papersCollected: 0,
+        papersUsed: 0,
         exemptions: 0,
         aiDraws: 0,
         aiWins: 0,
+        skips: 0,
         finished: false
       });
     }
@@ -70,9 +72,9 @@ export async function finishSession(state) {
         scoreHistory: player.scoreHistory,
         aiDraws: player.aiDraws,
         aiWins: player.aiWins,
-        skips: player.aiWins - player.exemptions,
+        skips: player.skips,
         papersCollected: player.papersCollected,
-        papersUsed: player.papersCollected - player.pastPapers,
+        papersUsed: player.papersUsed,
         name: await state.vault.open(player.secret)
       };
     })

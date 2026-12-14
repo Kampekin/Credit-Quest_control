@@ -6,7 +6,7 @@ import { adjustPoints, recordGoal } from '../js/game.js';
 import { createVault } from '../js/crypto.js';
 import { RULES } from '../js/config.js';
 import {
-  beginAiDraw, beginQuiz, collectPaper, drawGenres, selectQuestion, startQuestionClock, submitAnswer
+  beginAiDraw, beginQuiz, collectPaper, drawGenres, removeOne, selectQuestion, startQuestionClock, submitAnswer
 } from '../js/quiz.js';
 
 for (const n of [3, 4, 5, 6])
@@ -105,6 +105,32 @@ test('過去問は本人の出題時だけ1枚使い、正解を残して誤答�
   assert.equal(player.papersCollected, 3);
   assert.deepEqual(player.scoreHistory, [[0, 0], [1, 2], [2, 4], [3, 6]]);
   assert.equal(question.choices.length, 4);
+});
+test('残数の手動調整は本人の1件だけを減らし、取得数と実際の使用数を保つ', async () => {
+  const s = await createSession(makeDraft(3));
+  const player = s.players[0];
+  assert.equal(removeOne(s, 1, 'pastPapers'), false);
+  assert.equal(removeOne(s, 1, 'exemptions'), false);
+  collectPaper(s, 2);
+  for (let i = 0; i < 2; i++) {
+    collectPaper(s, 1);
+    beginAiDraw(s, 1, () => 0.2);
+    assert.equal(removeOne(s, 1, 'exemptions'), false);
+    s.screen = 'board';
+  }
+  assert.equal(removeOne(s, 1, 'aiWins'), false);
+  assert.ok(removeOne(s, 1, 'pastPapers'));
+  assert.deepEqual([player.pastPapers, player.exemptions], [1, 2]);
+  assert.ok(removeOne(s, 1, 'exemptions'));
+  assert.deepEqual([player.pastPapers, player.exemptions], [1, 1]);
+  assert.equal(s.players[1].pastPapers, 1);
+  adjustPoints(s, 1, 124);
+  recordGoal(s, 1);
+  assert.equal(removeOne(s, 1, 'pastPapers'), false);
+  await finishSession(s);
+  const result = s.results[0];
+  assert.deepEqual([result.aiDraws, result.aiWins, result.skips], [2, 2, 0]);
+  assert.deepEqual([result.papersCollected, result.papersUsed], [2, 0]);
 });
 test('AI免除は貯められ、本人のQで抽選した問題の正解点を1回ずつ得る', async () => {
   const s = await createSession(makeDraft(3));

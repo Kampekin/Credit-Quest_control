@@ -19,6 +19,12 @@ export function collectPaper(state, id) {
   player.papersCollected++;
   return true;
 }
+export function removeOne(state, id, stock) {
+  const player = activePlayer(state, id);
+  if (!player || !['pastPapers', 'exemptions'].includes(stock) || player[stock] <= 0) return false;
+  player[stock]--;
+  return true;
+}
 export function beginAiDraw(state, id, random = Math.random) {
   const player = activePlayer(state, id);
   if (!player) return false;
@@ -61,6 +67,7 @@ export function selectQuestion(state, draw, repository, random = Math.random) {
     if (wrong.length) {
       state.quiz.removedChoice = wrong[Math.floor(random() * wrong.length)].position;
       player.pastPapers--;
+      player.papersUsed++;
     }
   }
   if (draw.recycled) state.used.clear();
@@ -70,6 +77,7 @@ export function selectQuestion(state, draw, repository, random = Math.random) {
   if (state.quiz.autoPass) {
     // Spend the exemption only after a successful draw. No answer or timer is needed.
     player.exemptions--;
+    player.skips++;
     recordResult(state, { value: null, correct: true, timedOut: false, autoPass: true });
     return;
   }

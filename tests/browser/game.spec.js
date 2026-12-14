@@ -275,10 +275,20 @@ test.describe('タブレットのタッチ操作', () => {
     const slot = page.locator('[data-player="1"]');
     await slot.locator('.plus').tap();
     await expect(slot.locator('.gauge')).toHaveAttribute('aria-valuenow', '2');
+    const input = await context.newCDPSession(page);
+    await slot.locator('.paper-knob').press('Enter');
+    const count = slot.locator('.paper-count');
+    const badge = await count.boundingBox();
+    await input.send('Input.dispatchTouchEvent', {
+      type: 'touchStart', touchPoints: [{ x: badge.x + badge.width / 2, y: badge.y + badge.height / 2 }]
+    });
+    await expect(page.locator('#count-dialog')).toBeVisible();
+    await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.getByRole('button', { name: 'Remove 1' }).tap();
+    await expect(count).toHaveText('0');
     const box = await slot.locator('.q-knob').boundingBox();
     const x = box.x + box.width / 2,
       y = box.y + box.height / 2;
-    const input = await context.newCDPSession(page);
     await input.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await input.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - 80, y }] });
     await input.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -303,6 +313,71 @@ async function useQuestion(page, seconds, reward) {
   db.close();
   await page.route('**/data/quiz.sqlite', (route) => route.fulfill({ body: bytes }));
 }
+test('過去問の数字は長押しでのみ調整し、キャンセルと移動では変化しない', async ({ page }) => {
+  await board(page, 4);
+  await page.clock.install();
+  const slot = page.locator('[data-player="1"]');
+  const count = slot.locator('.paper-count');
+  const dialog = page.locator('#count-dialog');
+  await slot.locator('.paper-knob').press('Enter');
+  await slot.locator('.paper-knob').press('Enter');
+  await expect(count).toHaveText('2');
+  await count.click();
+  await page.clock.fastForward(700);
+  await expect(dialog).toBeHidden();
+  await count.hover();
+  await page.mouse.down();
+  await page.mouse.move(20, 20);
+  await page.clock.fastForward(700);
+  await page.mouse.up();
+  await expect(dialog).toBeHidden();
+  for (const action of ['Cancel', 'Remove 1']) {
+    await count.hover();
+    await page.mouse.down();
+    await page.clock.fastForward(650);
+    await expect(dialog).toBeVisible();
+    await page.mouse.up();
+    await expect(dialog).toHaveClass(/reverse/);
+    await expect(dialog).toContainText('Player 1 · Past papers');
+    await expect(dialog).toContainText('2 → 1');
+    await expect(count).toHaveText('2');
+    await dialog.getByRole('button', { name: action }).click();
+    await expect(dialog).toBeHidden();
+  }
+  await expect(count).toHaveText('1');
+  await expect(slot.locator('.ai-count')).toHaveText('0');
+  await expect(page.locator('[data-player="2"] .paper-count')).toHaveText('0');
+});
+test('AI抽選後は7秒で復帰し、最後の免除を減らすと通常のQに戻る', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await useQuestion(page, 30, 2);
+  await board(page, 4);
+  await page.clock.install();
+  const slot = page.locator('[data-player="3"]');
+  const count = slot.locator('.ai-count');
+  await page.evaluate(() => { Math.random = () => 0.25; });
+  await slot.locator('.paper-knob').press('Enter');
+  await slot.locator('.ai-knob').press('Enter');
+  await expect(page.locator('.return-count')).toHaveText('7s');
+  await page.clock.fastForward(6000);
+  await expect(page.locator('.return-count')).toHaveText('1s');
+  await page.clock.fastForward(1000);
+  await expect(count).toHaveText('1');
+  await expect(slot.locator('.skip-label')).toBeVisible();
+  await count.hover();
+  await page.mouse.down();
+  await page.clock.fastForward(650);
+  await page.mouse.up();
+  const dialog = page.getByRole('dialog', { name: 'Player 3 · AI exemptions' });
+  await expect(dialog).not.toHaveClass(/reverse/);
+  await dialog.getByRole('button', { name: 'Remove 1' }).click();
+  await expect(count).toHaveText('0');
+  await expect(slot.locator('.skip-label')).toHaveCount(0);
+  await expect(slot.locator('.paper-count')).toHaveText('1');
+  await slot.locator('.q-knob').press('Enter');
+  await page.getByRole('button', { name: 'Show question' }).click();
+  await expect(page.locator('[data-answer]')).toHaveCount(3);
+});
 test('過去問は座席に合わせて縦スワイプで貯め、Qの出題で1枚ずつ使う', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await useQuestion(page, 0, 2);
@@ -820,7 +895,7 @@ test('The selected card flips in place, then the back expands to the viewport', 
   await expect(panel.locator('.gauge')).toHaveAttribute('aria-valuenow', '7');
 });
 
-test('Results return after ten seconds and the reward is applied once', async ({ page }) => {
+test('Results return after seven seconds and the reward is applied once', async ({ page }) => {
   await useQuestion(page, 0, 7);
   await board(page, 4);
   const panel = page.locator('[data-player="4"]');
@@ -831,9 +906,9 @@ test('Results return after ten seconds and the reward is applied once', async ({
   await page.getByRole('button', { name: 'Show question' }).click();
   await page.clock.install();
   await page.getByRole('button', { name: 'A Library' }).click();
-  await expect(page.locator('.return-count')).toHaveText('10s');
+  await expect(page.locator('.return-count')).toHaveText('7s');
   await expect(page.locator('.quiz-score strong')).toHaveText('120 → 124 pts');
-  await page.clock.fastForward(9000);
+  await page.clock.fastForward(6000);
   await expect(page.locator('.return-count')).toHaveText('1s');
   await page.clock.fastForward(1000);
   await expect(page.locator('.flip-frame .flip-back > b')).toHaveText('Q');
