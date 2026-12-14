@@ -2,17 +2,22 @@ import { RULES } from './config.js';
 
 export function bindCountHold(count, activate) {
   let press;
+  let held = false;
   function cancel() {
     clearTimeout(press?.timer);
     press = null;
   }
   count.addEventListener('pointerdown', (event) => {
     if (press || event.button !== 0 || count.getAttribute('aria-disabled') === 'true') return;
+    held = false;
     const { pointerId, clientX, clientY } = event;
     count.setPointerCapture(pointerId);
     const timer = setTimeout(() => {
       press = null;
-      if (count.isConnected && !document.hidden) activate();
+      if (count.isConnected && !document.hidden) {
+        held = true;
+        activate();
+      }
     }, RULES.countHoldDuration);
     press = { pointerId, clientX, clientY, timer };
   });
@@ -25,6 +30,10 @@ export function bindCountHold(count, activate) {
       if (event.pointerId === press?.pointerId) cancel();
     });
   }
+  // Releasing the hold must not tap a dialog button now under the finger.
+  count.addEventListener('touchend', (event) => {
+    if (held && event.cancelable) event.preventDefault();
+  }, { passive: false });
   count.addEventListener('contextmenu', (event) => event.preventDefault());
   count.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;

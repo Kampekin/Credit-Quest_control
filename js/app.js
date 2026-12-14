@@ -70,10 +70,22 @@ function confirmRemoval(slot, player, stock) {
   countDialog.querySelector('#count-title').textContent = `Player ${player.id} · ${label}`;
   countDialog.querySelector('#count-change').textContent = `${player[stock]} → ${player[stock] - 1}`;
   countDialog.classList.toggle('reverse', isReversed(player, state.faceNear));
+  const card = slot.querySelector('.player-panel');
+  function centerDialog() {
+    card.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const { left, top, width, height } = card.getBoundingClientRect();
+    countDialog.style.left = `${window.scrollX + left + width / 2}px`;
+    countDialog.style.top = `${window.scrollY + top + height / 2}px`;
+    countDialog.style.setProperty('--card-width', `${width}px`);
+    countDialog.classList.toggle('compact', width < 290 || height < 210);
+  }
+  centerDialog();
   countDialog.returnValue = '';
   countDialog.showModal();
+  window.addEventListener('resize', centerDialog);
   active.busy = true;
   countDialog.addEventListener('close', () => {
+    window.removeEventListener('resize', centerDialog);
     active.busy = false;
     if (state !== active || countDialog.returnValue !== 'remove') return;
     if (removeOne(state, player.id, stock)) ui.updateEventCounts(slot, player);

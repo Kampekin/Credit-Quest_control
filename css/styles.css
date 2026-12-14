@@ -423,7 +423,11 @@ body[data-screen='board'],
   background: #963f32;
 }
 #count-dialog {
-  width: min(360px, 92%);
+  position: absolute;
+  inset: auto;
+  margin: 0;
+  translate: -50% -50%;
+  width: min(360px, var(--card-width) - 16px);
   padding: 24px 16px;
   text-align: center;
 }
@@ -438,6 +442,27 @@ body[data-screen='board'],
 }
 #count-dialog button {
   padding-inline: 16px;
+}
+#count-dialog.compact {
+  width: min(360px, var(--card-width) - 8px);
+  padding: 8px;
+}
+#count-dialog.compact h2 {
+  font-size: min(16px, var(--card-width) * 0.07);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+#count-dialog.compact p {
+  margin: 2px 0 5px;
+  font-size: 19px;
+}
+#count-dialog.compact .actions {
+  gap: 8px;
+}
+#count-dialog.compact button {
+  min-height: 44px;
+  padding-inline: 8px;
+  font-size: 14px;
 }
 .return-count {
   font-variant-numeric: tabular-nums;
